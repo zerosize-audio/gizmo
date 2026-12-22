@@ -24,7 +24,7 @@ wave ROM.
 | Memory map, panel protocol, presets | Disassembly, then checked by running the OS |
 | **CPU clock 16 MHz** | Inferred: the 1 ms timer is loaded with 8000 counts of clock/2 |
 | **Bus timing, 3 clocks per 16-bit access** | Assumed: the MC68340's normal cycle without wait states |
-| **OTTO48 resonant filter mode** | Topology inferred from how the OS computes its coefficients; its top frequency agrees with a recording, its peak level does not |
+| **OTTO48 resonant filter mode** | Low-pass, band-pass and bypass are named by the OS (below); how the chip builds the band-pass's second half is inferred |
 | **Level of the mix busses** | Inferred from the ES5506 family |
 | **Boot sector** | Missing from the update; replaced by our own code, below |
 
@@ -34,20 +34,23 @@ No service manual, schematic or wave ROM dump was found; a set of wavetables was
 ## Compared with a real Fizmo
 
 One recording so far: the second half of the "various patches" clip on Vintage Synth
-Explorer (mono, 64 kbit/s). It is preset 43, HiPass Arps, at tempo 140 with G1, A#1 and C2
-held; the knob positions are unknown.
+Explorer (mono, 64 kbit/s). It is an arpeggio at tempo 140 with G1, A#1 and C2 held. The
+preset and the knob positions are unknown.
+
+It was first taken for preset 43, HiPass Arps. Compared again with all 64 factory presets at
+their stored settings, preset 41, Arp Layer, is the closest: it has the same sweeping sound
+with full low-pass sounds beside it. Neither is a complete match.
 
 | | Recording | Gizmo |
 |---|---|---|
 | Arpeggio | Up, three octaves, 0.107 s steps | The same |
 | Filter sweep | 6.9 s, 16 beats | The same |
-| Resonance with the filter fully open | 7.3 kHz | 7.35 kHz, a sixth of the sample rate |
-| Spectrum with the filter open | | Within about 4 dB from 60 Hz to 4 kHz, up to 8 dB off above |
-| Resonant peak near 1 kHz, against the bass | +5 dB | **About -19 dB** |
+| Highest resonant peak | 7.7 kHz | Preset 43: 7.7 kHz. Preset 41: about 3 kHz |
+| Level near 1 kHz against the bass, filter closing | -1 to +9 dB | Preset 41, O knob up: **-8 to -13 dB** |
 
-The last line is open. No setting of cutoff and resonance closes the gap, and neither does
-taking out poles 3 and 4, halving the damping or the wavetables of the real waves, so the
-cause is the filter and not the wave ROM. It needs a recording with known settings.
+The last line is open. This recording can't tell the possible filters apart: with preset 41
+they all come out equally close. The filter therefore follows the OS and not the recording,
+and a recording with a known preset and settings is needed to check it.
 
 `crates/gizmo-core/examples/perform.rs` plays a list of timed notes, buttons, knobs and edits,
 for more comparisons like this.
@@ -91,6 +94,26 @@ Register 0x7C selects the voice for these 32-bit registers:
 Control bits: 0-1 stop, 2 ignore loop end, 3-4 loop mode, 5 interrupt enable, 6 direction,
 7 interrupt, 8-9 filter type, 10 resonance, 12-15 output bus, 16 records to waveform
 memory, 19 start strobe. Address bits 28-29 choose the wave ROM (2) or expansion (1).
+
+The OS names the filter types itself. Parameter 30, Mode, points to a list of names at
+`0x74CCE`, and the table at `0x1F694` turns the same number into control bits:
+
+| Mode | Bits 10, 9, 8 | Name in the OS |
+|---:|---|---|
+| 0 | 0 0 0 | 2PoleLP/2PoleHP |
+| 1 | 0 0 1 | 3PoleLP/1PoleHP |
+| 2 | 0 1 0 | 2PoleLP/2PoleLP |
+| 3 | 0 1 1 | 3PoleLP/1PoleLP |
+| 4 | 1 1 0 | Resonant2LP/2LP |
+| 5 | 1 1 1 | Resonant2BP/2BP |
+| 6 | 1 0 1 | FilterBypass |
+
+Parts of names 1 to 3 are stored as text tokens and are filled in here from the control bits.
+In the resonant modes poles 1 and 2 form a resonant pair on K1. Mode 5 takes its band-pass
+output and adds a high-pass and a low-pass pole on K2. In that order it needs no use of
+register 0x48, the state of a high-pass fourth pole, which holds the resonance in these
+modes. The OS takes K2 from its low-pass table there too. The input gain is applied once: it
+is 1/2 (-6 dB) for most of the range, and the OS adds 5 dB of volume to resonant voices.
 
 A Transwave is a chain of single-cycle frames. The OS moves the loop registers when a voice
 interrupts at the end of a frame; the chip carries on at the loop start meanwhile.

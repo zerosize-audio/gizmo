@@ -200,6 +200,10 @@ impl Lanes {
 
     /// Runs every voice's four-pole filter and output volumes.
     ///
+    /// The modes are the seven the OS names: two or three low-pass poles followed
+    /// by low-pass or high-pass ones, `Resonant2LP/2LP`, `Resonant2BP/2BP` and
+    /// `FilterBypass`.
+    ///
     /// Both forms of every pole are computed and one is selected, which costs
     /// less than branching and keeps the loop free of control flow. Voices that
     /// are not running keep their state.
@@ -237,15 +241,21 @@ impl Lanes {
             let high = res_gain[i] * x - low - damp[i] * o5[i];
             let band = o5[i] + k1 * high;
             let y2 = pick(resonant, low, plain);
+            // The other two RES modes: band-pass, and the filter bypassed.
+            let band_pass = resonant & lp3 & lp4;
+            let bypass = resonant & lp3 & !lp4;
             // Pole 3: low-pass on K1 or K2, or high-pass on K2.
             let x3 = o4[i];
             let hp = 0.5 + 0.5 * k2;
             let y3_low = o2[i] + pick(lp3, k1, k2) * (y2 - o2[i]);
             let y3 = pick(lp3 | lp4, y3_low, y2 - x3 + o2[i] * hp);
+            // In the band-pass the OS takes K2 from its low-pass table.
+            let y3 = pick(band_pass, band - o5[i] + o2[i] * (1.0 - k2), y3);
             // Pole 4: low-pass or high-pass on K2.
             let x4 = o2[i];
             let y4_low = o0[i] + k2 * (y3 - o0[i]);
             let y4 = pick(lp4, y4_low, y3 - x4 + o0[i] * hp);
+            let y4 = pick(bypass, x, y4);
             o5[i] = pick(run, pick(resonant, band, y1), o5[i]);
             o4[i] = pick(run, y2, o4[i]);
             o3[i] = pick(run, x3, o3[i]);
@@ -624,5 +634,57 @@ mod tests {
         let mut bus = [[0.0; 2]; BUSSES];
         (0..20).for_each(|_| o.sample(&mut bus));
         assert_eq!((o.read(0x08), o.read(0x18)), (0x800A, 0));
+    }
+
+    /// Level of a sine of `hz` after the filter, in dB, with both cutoffs at `k`.
+    fn response(mode: u16, k: f32, hz: f32) -> f32 {
+        const LEN: usize = 4096;
+        let turns = (hz * LEN as f32 / 44_100.0).round() / LEN as f32;
+        let wave = |i: usize| (i as f32 * turns * std::f32::consts::TAU).sin() * 4000.0;
+        let mut o = Otto48::new((0..LEN + 16).map(|i| wave(i) as i16).collect());
+        let space = (ROM_SPACE as u32) << 28;
+        let coeff = (k * 65536.0) as u32;
+        for (reg, v) in [
+            (0x7C, 5),
+            (0x04, 0x800),
+            (0x08, 0xFFFF),
+            (0x10, 0xFFFF),
+            (0x24, coeff),
+            (0x1C, coeff),
+            (0x2C, space | 4),
+            (0x30, space | (LEN as u32 + 4)),
+            (0x34, 0),
+            (0x38, space | 4),
+            (0x3C, 0),
+            (0x00, u32::from(cr::LPE | mode)),
+            (0x48, 0x110 << 9 | 0x24), // input gain 1/2, damping near 0.08
+        ] {
+            o.write(reg, v);
+        }
+        let mut power = 0.0;
+        for i in 0..3 * LEN {
+            let mut bus = [[0.0; 2]; BUSSES];
+            o.sample(&mut bus);
+            if i >= 2 * LEN {
+                power += bus.iter().map(|b| b[0] * b[0]).sum::<f32>();
+            }
+        }
+        10.0 * power.max(1e-20).log10()
+    }
+
+    #[test]
+    fn resonant_modes_have_the_shapes_the_os_names() {
+        // K for a corner near 1 kHz.
+        let k = 1.0 - (-std::f32::consts::TAU * 1000.0 / 44_100.0).exp();
+        let shape = |mode| [100.0, 1000.0, 8000.0].map(|hz| response(mode, k, hz));
+        let [low, peak, high] = shape(cr::RES | cr::LP4);
+        assert!(peak > low + 6.0 && low > high + 40.0, "Resonant2LP/2LP");
+        let [low, peak, high] = shape(cr::RES | cr::LP3 | cr::LP4);
+        assert!(peak > low + 30.0 && peak > high + 30.0, "Resonant2BP/2BP");
+        let [low, mid, high] = shape(cr::RES | cr::LP3);
+        assert!(
+            (low - mid).abs() < 0.5 && (high - mid).abs() < 0.5,
+            "FilterBypass: {low} {mid} {high}"
+        );
     }
 }
