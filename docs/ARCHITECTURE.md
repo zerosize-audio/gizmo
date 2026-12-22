@@ -24,7 +24,7 @@ wave ROM.
 | Memory map, panel protocol, presets | Disassembly, then checked by running the OS |
 | **CPU clock 16 MHz** | Inferred: the 1 ms timer is loaded with 8000 counts of clock/2 |
 | **Bus timing, 3 clocks per 16-bit access** | Assumed: the MC68340's normal cycle without wait states |
-| **OTTO48 resonant filter mode** | Low-pass, band-pass and bypass are named by the OS (below); how the chip builds the band-pass's second half is inferred |
+| **OTTO48 resonant filter mode** | Low-pass, band-pass and bypass are named by the OS; two resonant pairs in series agree best with real notes (both below) |
 | **Level of the mix busses** | Inferred from the ES5506 family |
 | **Boot sector** | Missing from the update; replaced by our own code, below |
 
@@ -33,24 +33,29 @@ No service manual, schematic or wave ROM dump was found; a set of wavetables was
 
 ## Compared with a real Fizmo
 
-One recording so far: the second half of the "various patches" clip on Vintage Synth
-Explorer (mono, 64 kbit/s). It is an arpeggio at tempo 140 with G1, A#1 and C2 held. The
-preset and the knob positions are unknown.
+The best reference is SKYLIFE's free
+[sample package](https://samplerobot.com/blogs/news/ensoniq-fizmo-sampling): single notes of a
+real Fizmo with known keys and velocities. It may be used freely but not shared, so none of it
+is here. The package renames the patches; these five were matched to factory presets by sound:
 
-It was first taken for preset 43, HiPass Arps. Compared again with all 64 factory presets at
-their stored settings, preset 41, Arp Layer, is the closest: it has the same sweeping sound
-with full low-pass sounds beside it. Neither is a complete match.
+| In the package | Factory preset | Old low-pass only | First band-pass | Two resonant pairs |
+|---|---|---:|---:|---:|
+| Iceland | 60 CozmicPad | 0.71 | 0.41 | **0.40** |
+| Rotorscope | 57 Organs | 0.60 | 0.43 | **0.41** |
+| Falling Gong | 34 AtomicSplashDown | 0.47 | 0.46 | **0.42** |
+| Solid Motion | 46 NorthHunting Pad | 0.59 | 0.45 | **0.32** |
+| Future Pipes | 56 Jim's Interupt | 0.49 | 0.49 | **0.47** |
+| 25 more notes at other velocities | 46, 56, 57 | 0.51 | 0.44 | **0.40** |
 
-| | Recording | Gizmo |
-|---|---|---|
-| Arpeggio | Up, three octaves, 0.107 s steps | The same |
-| Filter sweep | 6.9 s, 16 beats | The same |
-| Highest resonant peak | 7.7 kHz | Preset 43: 7.7 kHz. Preset 41: about 3 kHz |
-| Level near 1 kHz against the bass, filter closing | -1 to +9 dB | Preset 41, O knob up: **-8 to -13 dB** |
+The figures are distances between the two sounds' spectra as they move over the first 4.6
+seconds, averaged over five keys from C1 to C5; 0 is identical, and unrelated presets are near
+0.7 to 0.9. They use the presets as stored, the damping exactly as the OS writes it, and the
+wavetables of the real waves. Scaling the damping by 0.7 or 1.4 makes them worse.
 
-The last line is open. This recording can't tell the possible filters apart: with preset 41
-they all come out equally close. The filter therefore follows the OS and not the recording,
-and a recording with a known preset and settings is needed to check it.
+There is also the second half of the "various patches" clip on Vintage Synth Explorer (mono,
+64 kbit/s), an arpeggio at tempo 140 with G1, A#1 and C2 held. Its preset and settings are
+unknown. The arpeggio, its 0.107 s steps and the 6.9 s sweep agree with presets 41 and 43 but
+the tone of neither does, and this filter is further from it than the simpler ones were.
 
 `crates/gizmo-core/examples/perform.rs` plays a list of timed notes, buttons, knobs and edits,
 for more comparisons like this.
@@ -109,11 +114,11 @@ The OS names the filter types itself. Parameter 30, Mode, points to a list of na
 | 6 | 1 0 1 | FilterBypass |
 
 Parts of names 1 to 3 are stored as text tokens and are filled in here from the control bits.
-In the resonant modes poles 1 and 2 form a resonant pair on K1. Mode 5 takes its band-pass
-output and adds a high-pass and a low-pass pole on K2. In that order it needs no use of
-register 0x48, the state of a high-pass fourth pole, which holds the resonance in these
-modes. The OS takes K2 from its low-pass table there too. The input gain is applied once: it
-is 1/2 (-6 dB) for most of the range, and the OS adds 5 dB of volume to resonant voices.
+In modes 4 and 5 the poles work as two resonant pairs in series, the first on K1 and the second
+on K2, both giving their low-pass or both their band-pass output. They need four states, which
+leaves register 0x48, the state of a high-pass fourth pole, free to hold the resonance. The OS
+takes K2 from its low-pass table there. Both pairs use the register's damping and its input
+gain; the real notes above can't show whether the gain counts once or twice.
 
 A Transwave is a chain of single-cycle frames. The OS moves the loop registers when a voice
 interrupts at the end of a frame; the chip carries on at the loop start meanwhile.

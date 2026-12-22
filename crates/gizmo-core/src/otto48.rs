@@ -237,9 +237,12 @@ impl Lanes {
             // Poles 1 and 2: low-pass on K1, or a resonant pair in RES mode.
             let y1 = o5[i] + k1 * (x - o5[i]);
             let plain = o4[i] + k1 * (y1 - o4[i]);
-            let low = o4[i] + k1 * o5[i];
-            let high = res_gain[i] * x - low - damp[i] * o5[i];
-            let band = o5[i] + k1 * high;
+            // Band-pass and low-pass output of a resonant pair, from its state.
+            let pair = |x: f32, band: f32, low: f32, k: f32| {
+                let low = low + k * band;
+                (band + k * (res_gain[i] * x - low - damp[i] * band), low)
+            };
+            let (band, low) = pair(x, o5[i], o4[i], k1);
             let y2 = pick(resonant, low, plain);
             // The other two RES modes: band-pass, and the filter bypassed.
             let band_pass = resonant & lp3 & lp4;
@@ -249,12 +252,18 @@ impl Lanes {
             let hp = 0.5 + 0.5 * k2;
             let y3_low = o2[i] + pick(lp3, k1, k2) * (y2 - o2[i]);
             let y3 = pick(lp3 | lp4, y3_low, y2 - x3 + o2[i] * hp);
-            // In the band-pass the OS takes K2 from its low-pass table.
-            let y3 = pick(band_pass, band - o5[i] + o2[i] * (1.0 - k2), y3);
             // Pole 4: low-pass or high-pass on K2.
             let x4 = o2[i];
             let y4_low = o0[i] + k2 * (y3 - o0[i]);
             let y4 = pick(lp4, y4_low, y3 - x4 + o0[i] * hp);
+            // In RES mode poles 3 and 4 are a second resonant pair, on K2. The last
+            // register holds the output: low-pass, or band-pass.
+            let input = pick(band_pass, band, low);
+            let (last_band, last_low) =
+                (pick(band_pass, o0[i], o2[i]), pick(band_pass, o2[i], o0[i]));
+            let (band2, low2) = pair(input, last_band, last_low, k2);
+            let y3 = pick(resonant, pick(band_pass, low2, band2), y3);
+            let y4 = pick(resonant, pick(band_pass, band2, low2), y4);
             let y4 = pick(bypass, x, y4);
             o5[i] = pick(run, pick(resonant, band, y1), o5[i]);
             o4[i] = pick(run, y2, o4[i]);

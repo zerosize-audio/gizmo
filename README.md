@@ -59,7 +59,7 @@ The vocoder presets need audio coming in, and Gizmo has a stereo sidechain input
 
 ## Good to know
 
-- This has been compared with one recording of a real Fizmo, whose preset and settings are unknown. The arpeggio and the sweep are the same, but **the resonant peak is weaker than in the recording** when the filter closes. A few things are worked out from what the OS does, such as the CPU clock and part of the band-pass filter. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) says how sure each part is.
+- The filter has been checked against notes sampled from a real Fizmo in five factory presets. It is close, but not the same. A few things are worked out from what the OS does, such as the CPU clock. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) says how sure each part is.
 - It has been developed and tested on Linux without a DAW: the engine, the editor and a host all run in tests. The macOS and Windows builds haven't been tried, so bug reports are welcome.
 - The emulator has to run faster than real time. With all 48 voices and effects it does so about 10 times over on one core of a 2.1 GHz Xeon.
 - Latency is about 12 ms, or the host's buffer plus 3 ms if that is more. The plugin reports it to the host.
