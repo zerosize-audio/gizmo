@@ -21,7 +21,7 @@ use std::io::{Cursor, Read};
 use std::sync::OnceLock;
 
 use crate::params::WAVES;
-use crate::wave_rom::{Frames, ROM_TOP, VOICE, VOICE_KEYS, Zone, limits};
+use crate::wave_rom::{Frames, ROM_TOP, VOICE, VOICE_KEYS, Zone, below, limits};
 
 const CYCLE: usize = 2048;
 /// More than the longest table of a wave takes as text.
@@ -756,7 +756,7 @@ impl Table {
             follow(&mut partials, self.frames, count);
         }
         if self.keys.is_empty() {
-            let limit = (limits(zones)[key] * frames.len as f32) as usize;
+            let limit = below(limits(zones)[key], frames.len);
             for p in &mut partials {
                 p.truncate(limit * self.frames + 1);
             }

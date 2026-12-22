@@ -20,7 +20,7 @@ Gizmo checks every block of the file and keeps a copy in its data folder, so new
 
 ## The wave ROM
 
-The Fizmo plays its sounds from a 4 MB sample ROM that never appeared in an update. Gizmo has a newly generated one in its place, in the public domain (CC0 1.0). It is in tune, has all 58 waves and imitates the character of each original: its colour, its motion, its chirps, steps and rhythms. **The factory presets come close to a real Fizmo with it, but aren't the same.** Against notes sampled from a real one in five presets it scores 96.7%, where 100% is as close as two takes of the same note are to each other.
+The Fizmo plays its sounds from a 4 MB sample ROM that never appeared in an update. Gizmo has a newly generated one in its place, in the public domain (CC0 1.0). It is in tune, has all 58 waves and imitates the character of each original: its colour, its motion, its chirps, steps and rhythms. **The factory presets come close to a real Fizmo with it, but aren't the same.** Against notes sampled from a real one in five presets it scores 97.1%, where 100% is as close as two takes of the same note are to each other.
 
 The ROM page is where you change that:
 

@@ -253,6 +253,13 @@ pub(crate) fn limits(zones: &[Zone]) -> Vec<f32> {
         .collect()
 }
 
+/// The last partial of a frame that lies below this part of its length. One
+/// just at the limit is gone: recorded notes of QUITE ODD lack partial 7 where
+/// the frame has 28 words.
+pub(crate) fn below(limit: f32, len: usize) -> usize {
+    ((limit * len as f32).ceil() as usize).saturating_sub(1)
+}
+
 /// Waves that get duller towards their end.
 const DULL_END: [usize; 9] = [10, 14, 16, 17, 29, 38, 52, 53, 54];
 
@@ -293,7 +300,7 @@ fn generate(
     } else {
         limits(zones)[key]
     };
-    let highest = (frames.len as f32 * limit.min(0.46)) as usize;
+    let highest = below(limit.min(0.46), frames.len);
     let whole = (cycles - cycles.round()).abs() < 0.06;
     let cycles = if whole { cycles.round() } else { cycles };
     let higher = match VOICE_KEYS.get(key) {
@@ -667,6 +674,7 @@ mod tests {
         assert_eq!(limits[0], ROM_TOP);
         assert!(limits[1] < limits[0]);
         assert_eq!(limits[2], 0.25);
+        assert_eq!([28, 29, 100].map(|len| below(0.25, len)), [6, 7, 24]);
         // Zones on the same words sound the same.
         let shared = super::limits(&[at(60, 0, 400), at(72, 0, 400)]);
         assert_eq!(shared[0], shared[1]);

@@ -44,8 +44,8 @@ is here. The package renames the patches; these five were matched to factory pre
 | Rotorscope | 57 Organs | 100, 127 | **100%** | **99 to 100%** |
 | Falling Gong | 34 AtomicSplashDown | 127 | **96%** | **94%** |
 | Solid Motion | 46 NorthHunting Pad | 20, 88, 127 | **96 to 98%** | **95 to 96%** |
-| Future Pipes | 56 Jim's Interupt | 20, 88, 127 | **98 to 99%** | **97 to 98%** |
-| **All** | | | **97.8%** | **96.7%** |
+| Future Pipes | 56 Jim's Interupt | 20, 88, 127 | **98 to 100%** | **98 to 99%** |
+| **All** | | | **98.1%** | **97.1%** |
 
 100% means that a recorded note differs from the emulator as much as two takes of the same note
 on the emulator differ from each other, and 0% that it is as far away as another preset is. The
@@ -264,7 +264,8 @@ that lost is put back in `tables.rs`, each step checked against the recorded not
 - **High partials.** The recording ends near 20 kHz, which for low keys is far below the end of
   the ROM's range. Resonances that move are followed above that edge.
 - **Zones for other keys.** The directory shows which zones share frames. Those with shorter
-  frames are low-passed at a quarter of the frame, and copies of the same length are duller than
+  frames are low-passed just below a quarter of the frame (QUITE ODD lacks partial 7 where the
+  frame has 28 words), and copies of the same length are duller than
   the original. Every zone uses the full range of a word, except in five waves.
 - **Levels.** The set has every wave at the same peak. Recorded notes show LONG GONG 2 6.5 dB
   quieter than that, RAT BREATH X 3.6, QUITE ODD 3, U B RANDOM 2.3 and LIGHT YEARS 2.1. For
