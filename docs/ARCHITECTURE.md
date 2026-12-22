@@ -40,12 +40,12 @@ is here. The package renames the patches; these five were matched to factory pre
 
 | In the package | Factory preset | Velocities | With the wavetables | Built-in wave ROM |
 |---|---|---:|---:|---:|
-| Iceland | 60 CozmicPad | 127 | **94%** | **92%** |
+| Iceland | 60 CozmicPad | 127 | **94%** | **93%** |
 | Rotorscope | 57 Organs | 100, 127 | **100%** | **99 to 100%** |
 | Falling Gong | 34 AtomicSplashDown | 127 | **96%** | **94%** |
-| Solid Motion | 46 NorthHunting Pad | 20, 88, 127 | **96 to 98%** | **96 to 97%** |
+| Solid Motion | 46 NorthHunting Pad | 20, 88, 127 | **96 to 98%** | **95 to 96%** |
 | Future Pipes | 56 Jim's Interupt | 20, 88, 127 | **98 to 99%** | **97 to 98%** |
-| **All** | | | **97.8%** | **96.9%** |
+| **All** | | | **97.8%** | **96.7%** |
 
 100% means that a recorded note differs from the emulator as much as two takes of the same note
 on the emulator differ from each other, and 0% that it is as far away as another preset is. The
@@ -64,9 +64,9 @@ velocity 127):
 |---|---:|---:|---:|
 | 60 CozmicPad | -3.9 | -4.0 | -4.0 |
 | 57 Organs | -9.0 | -9.0 | -8.9 |
-| 34 AtomicSplashDown | -2.1 | -2.2 | -2.2 |
-| 46 NorthHunting Pad | -6.2 | -5.5 | -5.7 |
-| 56 Jim's Interupt | -1.4 | -1.2 | -1.3 |
+| 34 AtomicSplashDown | -2.1 | -2.2 | -2.1 |
+| 46 NorthHunting Pad | -6.2 | -5.5 | -5.5 |
+| 56 Jim's Interupt | -1.4 | -1.2 | -1.1 |
 
 What is left with the wavetables:
 
@@ -207,7 +207,9 @@ their edges: four numbers.
 Zones for higher keys mostly leave out the brightest frames of the wave, so they hold only its
 duller end. Every zone has the level it has in the instrument.
 
-Real waves are sums of sines with signs rather than free phases, and so are these. The seven
+Real waves are sums of sines with signs rather than free phases, and so are these. The signs of
+the first 32 partials are the real ones: alone they are not heard, but they decide what several
+oscillators add up to. In many waves they alternate, as in a falling saw. The seven
 waves with a loop of variable length are a burst after a silence. REZ LOOPS-2 and REZ POP ATAKS
 are one region of the ROM: a tone that falls to a floor, turns up again at its end and fades
 into the next fall.
@@ -228,6 +230,7 @@ the generated wave is nearer to its original than to any other.
 | Matched in dB | 0.59 | 27 of 54 | 0.36 | 63 of 64 |
 | Matched in character | 0.33 | 54 of 54 | 0.28 | 63 of 64 |
 | With modes, pulses and a last harmonic | 0.13 | 54 of 54 | 0.13 | 64 of 64 |
+| With the signs of the partials | 0.12 | 54 of 54 | 0.08 | 64 of 64 |
 
 The columns for waves are at a pitch, speed and direction that the search did not use. The
 presets went through the whole emulator, against the wavetables. Least alike are
