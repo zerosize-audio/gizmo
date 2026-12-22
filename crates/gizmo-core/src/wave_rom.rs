@@ -27,12 +27,12 @@ pub const WAVES: usize = 58;
 /// Where the ROM's waves end, as a part of the rate of their words.
 pub(crate) const ROM_TOP: f32 = 0.5;
 
-/// VOWELS holds a voice sampled at three pitches, so that its formants stay
-/// where they are when the pitch changes; the upper three zones share one of
-/// them. Other waves have the same frame in all zones, only shorter. Recorded
-/// notes from four of the zones fit one outline at these keys.
+/// VOWELS holds a voice sampled at four pitches, so that its formants stay
+/// where they are when the pitch changes; two of the zones share one of them.
+/// The last has only the first frames. Other waves have the same frame in all zones, only shorter. Recorded
+/// notes from the zones fit one outline at these keys.
 pub(crate) const VOICE: usize = 21;
-pub(crate) const VOICE_KEYS: [i32; 5] = [48, 60, 66, 66, 66];
+pub(crate) const VOICE_KEYS: [i32; 5] = [48, 60, 66, 66, 72];
 
 /// One keyzone of a wave.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -254,7 +254,7 @@ pub(crate) fn limits(zones: &[Zone]) -> Vec<f32> {
 }
 
 /// Waves that get duller towards their end.
-const DULL_END: [usize; 10] = [10, 14, 16, 17, 21, 29, 38, 52, 53, 54];
+const DULL_END: [usize; 9] = [10, 14, 16, 17, 29, 38, 52, 53, 54];
 
 /// Where frame `i` of a zone lies in the wave, from 0 to 1.
 ///

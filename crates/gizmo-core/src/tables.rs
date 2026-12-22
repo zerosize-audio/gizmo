@@ -792,7 +792,7 @@ impl Table {
         // the frames for low keys has every other one.
         let more = n * 20 > played * 21;
         let fewer = n * 20 < played * 19 && !lower;
-        let (i, n) = match (more || fewer, self.falling) {
+        let (i, n) = match (more || fewer, self.falling || !self.keys.is_empty()) {
             (false, _) => (i, n),
             (true, true) => (i.min(played - 1), played),
             (true, false) => ((i + played).saturating_sub(n), played),
