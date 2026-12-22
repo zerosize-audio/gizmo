@@ -406,8 +406,11 @@ const MIXED: usize = 15;
 /// Full scale of the ESP2's 24-bit samples.
 const FULL_SCALE: f32 = 8_388_608.0;
 
-/// Voice level on the mix busses, in 24-bit LSBs per filter-output LSB.
-pub const BUS_GAIN: f32 = 8.0;
+/// Scale from a voice's output to the ESP2's 24-bit words. A voice at full
+/// volume fills 18 bits; the mix busses are 20 bits wide, which leaves room for
+/// several such voices, and sit at the top of the 24-bit word. The alignment is
+/// inferred from the ES5506 family, not measured on a Fizmo.
+pub const BUS_GAIN: f32 = 32.0;
 
 impl Machine {
     /// Builds a machine from an unpacked 1 MB flash image and sample memory.
