@@ -3,8 +3,8 @@
 //! Each wave is a small patch for one additive generator: how bright and loud it
 //! is along its frames, where it resonates, how irregular its partials are and
 //! how often they change, whether it beats a rhythm or sweeps a tone. The settings were
-//! searched until the generated wave had the character of the instrument's; no
-//! sample and no list of partials of the original is recorded here.
+//! searched until the generated wave had the character of the instrument's. No
+//! sample is recorded here; in bells and gongs a resonance can be a single partial.
 
 use std::f32::consts::TAU;
 

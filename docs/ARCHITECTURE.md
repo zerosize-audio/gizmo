@@ -23,9 +23,9 @@ wave ROM.
 | OTTO48 registers | Read out of the OS driver; what matches the ES5506 follows its specification |
 | Memory map, panel protocol, presets | Disassembly, then checked by running the OS |
 | **CPU clock 16 MHz** | Inferred: the 1 ms timer is loaded with 8000 counts of clock/2 |
-| **Bus timing, 3 clocks per 16-bit access** | Assumed: the MC68340's normal cycle without wait states |
+| **Bus timing, 3 clocks per 16-bit access** | Assumed: the MC68340's normal cycle without wait states. The sector that would settle it is missing, and recorded notes do not tell this speed from slower ones |
 | **OTTO48 resonant filter mode** | Low-pass, band-pass and bypass are named by the OS; two resonant pairs in series agree best with real notes (both below) |
-| **Level of the mix busses** | Inferred from the ES5506 family |
+| **Level of the mix busses** | Measured: the noise floor of recorded notes |
 | **Boot sector** | Missing from the update; replaced by our own code, below |
 
 No service manual, schematic or wave ROM dump was found; a set of wavetables was, see
@@ -38,31 +38,45 @@ The best reference is SKYLIFE's free
 real Fizmo with known keys and velocities. It may be used freely but not shared, so none of it
 is here. The package renames the patches; these five were matched to factory presets by sound:
 
-| In the package | Factory preset | Old low-pass only | First band-pass | Two resonant pairs |
+| In the package | Factory preset | Velocities | With the wavetables | Built-in wave ROM |
 |---|---|---:|---:|---:|
-| Iceland | 60 CozmicPad | 0.68 | 0.39 | **0.38** |
-| Rotorscope | 57 Organs | 0.55 | 0.37 | **0.36** |
-| Falling Gong | 34 AtomicSplashDown | 0.41 | 0.41 | **0.35** |
-| Solid Motion | 46 NorthHunting Pad | 0.60 | 0.44 | **0.32** |
-| Future Pipes | 56 Jim's Interupt | 0.49 | 0.49 | **0.47** |
-| 25 more notes at other velocities | 46, 56, 57 | 0.50 | 0.44 | **0.40** |
+| Iceland | 60 CozmicPad | 127 | **94%** | **92%** |
+| Rotorscope | 57 Organs | 100, 127 | **100%** | **99 to 100%** |
+| Falling Gong | 34 AtomicSplashDown | 127 | **96%** | **94%** |
+| Solid Motion | 46 NorthHunting Pad | 20, 88, 127 | **95 to 97%** | **96%** |
+| Future Pipes | 56 Jim's Interupt | 20, 88, 127 | **98 to 99%** | **97 to 98%** |
+| **All** | | | **97.4%** | **96.5%** |
 
-The figures are distances between the two sounds' spectra as they move over the first 4.6
-seconds, averaged over five keys from C1 to C5; 0 is identical, and unrelated presets are near
-0.7 to 0.9. They use the presets as stored, the damping exactly as the OS writes it, and the
-wavetables of the real waves. Scaling the damping by 0.7 or 1.4 makes them worse.
+100% means that a recorded note differs from the emulator as much as two takes of the same note
+on the emulator differ from each other, and 0% that it is as far away as another preset is. The
+Fizmo's modulation has random parts, so no two takes are the same. The difference is taken
+between pictures of 49 bands over the first 4.4 seconds, from four takes each of five keys
+from C1 to C5 (middle C is C3). The presets are used as stored, with FIZMO where it stood when
+the notes were recorded.
 
-The stereo width of the same five, as side against middle in dB (median of the five keys, with
-the shipped wave ROM). The second column is what every preset sounded like when it was chosen
-while the first one's effect was still loading (see [ESP2](#esp2-esp2rs-esp2tracers)):
+Before measuring, each recording is placed by its own onset. The notes start 0.33 to 0.38
+seconds into the files, so a fixed offset made fast attacks look wrong.
 
-| Preset | Real Fizmo | Effect of preset 1 | Its own effect |
+The stereo width of the same five, as side against middle in dB (median of the five keys at
+velocity 127):
+
+| Preset | Real Fizmo | With the wavetables | Built-in wave ROM |
 |---|---:|---:|---:|
-| 60 CozmicPad | -3.8 | -10.4 | **-3.4** |
-| 57 Organs | -9.1 | -4.9 | **-6.5** |
-| 34 AtomicSplashDown | -2.1 | -12.2 | **-3.1** |
-| 46 NorthHunting Pad | -6.2 | -4.4 | **-4.7** |
-| 56 Jim's Interupt | -1.3 | -0.6 | **-1.3** |
+| 60 CozmicPad | -3.9 | -4.0 | -4.0 |
+| 57 Organs | -9.0 | -9.0 | -8.9 |
+| 34 AtomicSplashDown | -2.1 | -2.2 | -2.2 |
+| 46 NorthHunting Pad | -6.2 | -5.4 | -5.7 |
+| 56 Jim's Interupt | -1.4 | -1.2 | -1.3 |
+
+What is left with the wavetables:
+
+- The top zone of VOWELS, used from B4 up, is a sample of its own that the set does not have. The
+  first frames of the others, moved to C5, stand in for it and match for two seconds.
+  CozmicPad is least alike there.
+- Where two oscillators share a partial, it beats over seconds. When it is strong depends on
+  tiny differences between the starts of the two, so on the exact speed of the CPU.
+  Trying 96 speeds improved the notes it was tuned on, and did nothing for eight others. The
+  recordings cannot settle this.
 
 There is also the second half of the "various patches" clip on Vintage Synth Explorer (mono,
 64 kbit/s), an arpeggio at tempo 140 with G1, A#1 and C2 held. Its preset and settings are
@@ -171,8 +185,31 @@ things can fill the zones:
 | Dump | The ROM of the user's own instrument |
 | WAV files | In place of any single wave |
 
-**With the built-in ROM the factory presets play correctly and resemble a Fizmo's, but are
-not the same.**
+**With the built-in ROM the factory presets play correctly and come close to a Fizmo's, but
+are not the same.**
+
+### How the built-in waves are described
+
+Nothing in the ROM is a copy of a sample. Every wave has a short description, found by a search
+that compares what it generates with the wavetables below:
+
+- the slope, the corner and the loudness of the spectrum along the frames,
+- up to 28 resonances that move and get louder or softer; in bells and gongs they are narrow
+  enough to be single modes,
+- the last harmonic, where most real waves stop dead,
+- how irregular the partials are, and whether they jump, blend or each change at their own time,
+- rhythm, for the waves with a beat.
+
+PULSEWAVEMOD is a pair of pulses back to back whose width narrows, with faint repetitions of
+their edges: four numbers.
+
+Zones for higher keys mostly leave out the brightest frames of the wave, so they hold only its
+duller end. Every zone has the level it has in the instrument.
+
+Real waves are sums of sines with signs rather than free phases, and so are these. The seven
+waves with a loop of variable length are a burst after a silence. REZ LOOPS-2 and REZ POP ATAKS
+are one region of the ROM: a tone that falls to a floor, turns up again at its end and fades
+into the next fall.
 
 ### How close the built-in ROM is
 
@@ -189,10 +226,11 @@ the generated wave is nearer to its original than to any other.
 | First version | 0.93 | 6 of 54 | 0.62 | 43 of 64 |
 | Matched in dB | 0.59 | 27 of 54 | 0.36 | 63 of 64 |
 | Matched in character | 0.33 | 54 of 54 | 0.28 | 63 of 64 |
+| With modes, pulses and a last harmonic | 0.13 | 54 of 54 | 0.13 | 64 of 64 |
 
-The columns for waves are at a pitch, speed and direction that the search for the patches did
-not use. The presets went through the whole emulator. Least alike are TUBULAR-X, MIRROR-X
-and SPARKLERS.
+The columns for waves are at a pitch, speed and direction that the search did not use. The
+presets went through the whole emulator, against the wavetables. Least alike are
+TRANZGRUV 05, REZ LOOPS-2 and REZ POP ATAKS.
 
 The measure has blind spots: REZ LOOPS-2 was recognised while its falling sweeps were broken up
 and did not step down from frame to frame, which only listening showed. Its pitch over time is
@@ -213,9 +251,23 @@ they were made is not documented. What shows that they come from the instrument:
 The first cycle is the last frame: the cut above says so, and in the seven waves whose high
 keys use a part of the frames, that part is the duller one only in this order.
 
-Not known: each wave's level in the ROM (every table has the same peak, and so has every
-rebuilt wave), the frames of high zones that the ROM stores separately, and anything the
-tables' 2048 samples lost.
+The set is a recording of the instrument at 44.1 kHz with middle C held, cut into cycles. What
+that lost is put back in `tables.rs`, each step checked against the recorded notes above:
+
+- **Frame starts.** The cycles are cut a little too long or short, so the beginning of the frame
+  drifts through the table. Frames begin where the wave crosses zero; a search for the smoothest
+  path of such points finds the drift.
+- **High partials.** The recording ends near 20 kHz, which for low keys is far below the end of
+  the ROM's range. Resonances that move are followed above that edge.
+- **Zones for other keys.** The directory shows which zones share frames. Those with shorter
+  frames are low-passed at a quarter of the frame, and copies of the same length are duller than
+  the original. Every zone uses the full range of a word, except in LONG GONG 2 (-6.5 dB) and
+  QUITE ODD (-3 dB).
+- **VOWELS** keeps its formants at other pitches: its zones were sampled at different keys, so
+  every partial moves with them.
+- **Frames that never played** at middle C, as in QUITE ODD, continue the sweep of the first ones
+  that did.
+- **CYBORG**'s first cycles are too faint in the set.
 
 ## Plugin (`gizmo-plugin`)
 
@@ -229,10 +281,9 @@ tables' 2048 samples lost.
 
 ## Speed
 
-`gizmo-bench --bench` holds all 48 voices with effects. On the 2.1 GHz Xeon
-used for development, twelve runs gave 7.6 to 10.2 times real time, median 9.9, and boot took
-about 75 ms. **The project's target is 10, so it is only just missed there.** A faster desktop
-CPU should pass it, which has not been measured.
+`gizmo-bench --bench` holds all 48 voices with effects. On a 2.3 GHz Xeon,
+twelve runs gave 8.5 to 13.9 times real time, median 13.3, and boot took about 65 ms. The
+project's target is 10. An earlier 2.1 GHz Xeon only just missed it, with a median of 9.9.
 
 ## 3D background
 
