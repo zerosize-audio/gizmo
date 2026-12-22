@@ -155,12 +155,26 @@ fn drum(kind: usize, i: usize, len: usize, noise: &mut Noise, state: &mut [f32; 
     }
 }
 
-fn store(out: &mut [i16], audio: &[f32], loudness: f32) {
-    let peak = audio.iter().fold(1e-9f32, |p, x| p.max(x.abs()));
+/// Writes a zone at this RMS level. `lead` samples come before the first whole
+/// frame; frames whose peaks do not fit get softer on their own.
+fn store(out: &mut [i16], audio: &[f32], loudness: f32, lead: usize, frame: usize) {
     let rms = (audio.iter().map(|x| x * x).sum::<f32>() / audio.len() as f32).sqrt();
-    let gain = (loudness / rms.max(1e-9)).min(0.95 / peak) * 32_767.0;
-    for (o, x) in out.iter_mut().zip(audio) {
-        *o = (x * gain) as i16;
+    let gain = loudness / rms.max(1e-9);
+    let mut write = |from: usize, to: usize| {
+        let audio = &audio[from..to];
+        let peak = audio.iter().fold(1e-9f32, |p, x| p.max(x.abs()));
+        let gain = gain.min(0.99 / peak) * 32_767.0;
+        for (o, x) in out[from..to].iter_mut().zip(audio) {
+            *o = (x * gain) as i16;
+        }
+    };
+    let lead = lead.min(audio.len());
+    write(0, lead);
+    let mut from = lead;
+    while from < audio.len() {
+        let to = (from + frame).min(audio.len());
+        write(from, to);
+        from = to;
     }
 }
 
@@ -239,6 +253,30 @@ pub(crate) fn limits(zones: &[Zone]) -> Vec<f32> {
         .collect()
 }
 
+/// Waves that get duller towards their end.
+const DULL_END: [usize; 10] = [10, 14, 16, 17, 21, 29, 38, 52, 53, 54];
+
+/// Where frame `i` of a zone lies in the wave, from 0 to 1.
+///
+/// Zones for higher keys leave out the brightest frames of the first one,
+/// which would alias. If that one has only every other frame, the next is the
+/// complete wave.
+fn place(wave: usize, i: usize, count: usize, counts: &[usize]) -> f32 {
+    let most = counts.iter().copied().max().unwrap_or(count);
+    let all = if counts[0] * 3 < most * 2 {
+        most
+    } else {
+        counts[0]
+    };
+    let halved = count == counts[0] && all == most && count * 3 < most * 2;
+    let (i, all) = match count * 20 < all * 19 && !halved {
+        true if DULL_END.contains(&wave) => (i + all - count, all),
+        true => (i, all),
+        false => (i, count),
+    };
+    (i as f32 + 0.5) / all as f32
+}
+
 /// Generates the frames of a wave.
 fn generate(
     audio: &mut [f32],
@@ -268,8 +306,11 @@ fn generate(
         highest,
         higher,
     };
+    let counts: Vec<_> = (0..zones.len())
+        .map(|key| Frames::of(zones, key).count)
+        .collect();
     frames.fill(base, audio, |i| {
-        let u = (i as f32 + 0.5) / frames.count as f32;
+        let u = place(wave, i, frames.count, &counts);
         Shape::of(wave).map_or_else(|| plain(wave, &frame), |shape| shape.frame(u, &frame))
     });
 }
@@ -499,13 +540,36 @@ fn fill(
             }
         }
     }
-    let loudness = Shape::of(wave).filter(|_| own.is_none());
-    store(region, &audio, loudness.map_or(0.22, |s| s.loudness));
+    let Some(shape) = Shape::of(wave).filter(|_| own.is_none()) else {
+        return store(region, &audio, 0.22, 0, audio.len());
+    };
+    // Silence before a burst does not count towards its level.
+    let silent = audio.iter().take_while(|x| **x == 0.0).count();
+    let silent = if tables::is_loop(wave) { silent } else { 0 };
+    let (quiet, region) = region.split_at_mut(silent);
+    quiet.fill(0);
+    let (lead, frame) = match z.frame() {
+        Some(frame) => ((z.loop_start - base.min(z.loop_start)) % frame, frame),
+        None => (0, region.len()),
+    };
+    store(region, &audio[silent..], shape.loudness(key), lead, frame);
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn short_zones_leave_out_the_bright_frames() {
+        let near = |a: f32, b: f32| (a - b).abs() < 0.01;
+        assert!(near(place(16, 0, 55, &[128, 55]), 73.5 / 128.0));
+        assert!(near(place(11, 51, 52, &[128, 52]), 51.5 / 128.0));
+        // The first zone has every other frame here.
+        let counts = [19, 37, 32];
+        assert!(near(place(29, 0, 19, &counts), 0.5 / 19.0));
+        assert!(near(place(29, 0, 37, &counts), 0.5 / 37.0));
+        assert!(near(place(29, 0, 32, &counts), 5.5 / 37.0));
+    }
 
     #[test]
     fn rejects_images_without_a_directory() {
