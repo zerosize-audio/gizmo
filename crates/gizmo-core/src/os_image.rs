@@ -9,6 +9,10 @@ use std::io::{Cursor, Read};
 
 use crate::machine::{FLASH_SIZE, OS_START};
 
+/// Part of the flash that holds the user's presets, sounds and settings. The
+/// operating system file leaves it blank.
+pub const USER_AREA: std::ops::Range<usize> = 0xC_0000..FLASH_SIZE;
+
 /// `0F` Ensoniq, `11` product family, `01` Fizmo, `00` device.
 const HEADER: [u8; 4] = [0x0F, 0x11, 0x01, 0x00];
 const DATA: u8 = 0x17;

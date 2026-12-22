@@ -8,6 +8,7 @@
 //! where it expects it. The generated audio is dedicated to the public domain
 //! (CC0 1.0); it is original and does not reproduce Ensoniq's recordings.
 
+use std::collections::BTreeMap;
 use std::f32::consts::{PI, TAU};
 
 use crate::otto48::ROM_WORDS;
@@ -441,11 +442,100 @@ pub fn from_dump(bytes: &[u8]) -> Option<Box<[i16]>> {
     })
 }
 
+/// Samples in one cycle of the usual wavetable file.
+const CYCLE: usize = 2048;
+/// Harmonics kept from the user's audio; more than any zone can play.
+const HARMONICS: usize = 256;
+
+/// The user's own audio for one wave.
+///
+/// The firmware expects single cycles, so a recording is read as a wavetable:
+/// cycles of 2048 samples if its length is a multiple of that, otherwise one
+/// cycle if it is short, otherwise 64 equal slices. One-shot waves play it as
+/// it is.
+pub struct Recording {
+    audio: Vec<f32>,
+    /// Sine and cosine part of each harmonic, per cycle.
+    cycles: Vec<Vec<[f32; 2]>>,
+}
+
+impl Recording {
+    /// Analyses mono audio of the given sample rate.
+    #[must_use]
+    pub fn new(audio: &[f32], rate: u32) -> Self {
+        let len = match audio.len() {
+            n if n >= CYCLE && n % CYCLE == 0 => CYCLE,
+            n if n < 2 * CYCLE => n.max(1),
+            n => n / 64,
+        };
+        let cycles = audio
+            .chunks_exact(len)
+            .take(HARMONICS)
+            .map(|cycle| {
+                (1..=HARMONICS.min(len / 2))
+                    .map(|h| {
+                        let turn = TAU * h as f32 / len as f32;
+                        let [s, c] = cycle.iter().enumerate().fold([0.0; 2], |[s, c], (i, x)| {
+                            let (sin, cos) = (turn * i as f32).sin_cos();
+                            [s + x * sin, c + x * cos]
+                        });
+                        [s, c].map(|v| v * 2.0 / len as f32)
+                    })
+                    .collect()
+            })
+            .collect();
+        let step = rate as f32 / 44_100.0;
+        let audio = (0..(audio.len() as f32 / step) as usize)
+            .map(|i| {
+                let at = i as f32 * step;
+                let (n, t) = (at as usize, at.fract());
+                let next = audio.get(n + 1).copied().unwrap_or(0.0);
+                audio[n.min(audio.len() - 1)] * (1.0 - t) + next * t
+            })
+            .collect();
+        Self { audio, cycles }
+    }
+
+    /// Fills a periodic region like [`periodic`], from the analysed cycles.
+    fn play(&self, audio: &mut [f32], origin: usize, frame: usize, z: &Zone) {
+        let repeats = (frame as f32 / z.period).round().max(1.0) as usize;
+        let highest = (z.period * 0.46) as usize;
+        let count = audio.len().div_ceil(frame);
+        let offset = (frame - origin % frame) % frame;
+        let sine: Vec<f32> = (0..frame)
+            .map(|i| (TAU * i as f32 / frame as f32).sin())
+            .collect();
+        for (i, x) in audio.iter_mut().enumerate() {
+            let at = i + offset;
+            let cycle = (at / frame).min(count - 1) * self.cycles.len() / count;
+            *x = self.cycles[cycle]
+                .iter()
+                .take(highest)
+                .enumerate()
+                .map(|(h, [s, c])| {
+                    let p = at * (h + 1) * repeats % frame;
+                    s * sine[p] + c * sine[(p + frame / 4) % frame]
+                })
+                .sum();
+        }
+    }
+}
+
 /// Generates the complete 4 MB wave memory for the given operating system.
 ///
 /// Returns `None` if the image has no recognisable wave directory.
 #[must_use]
 pub fn synthesize(flash: &[u8]) -> Option<Box<[i16]>> {
+    synthesize_with(flash, &BTreeMap::new())
+}
+
+/// Like [`synthesize`], with the user's recordings in place of some waves,
+/// keyed by panel number.
+#[must_use]
+pub fn synthesize_with(
+    flash: &[u8],
+    recordings: &BTreeMap<usize, Recording>,
+) -> Option<Box<[i16]>> {
     let waves = directory(flash)?;
     let mut rom = vec![0i16; ROM_WORDS].into_boxed_slice();
     // Zones are stored back to back, each followed by one guard word.
@@ -477,7 +567,7 @@ pub fn synthesize(flash: &[u8]) -> Option<Box<[i16]>> {
         for lot in lots {
             s.spawn(move || {
                 for (wave, key, z, base, region) in lot {
-                    fill(wave, key, &z, base, region);
+                    fill(wave, key, &z, base, region, recordings.get(&wave));
                 }
             });
         }
@@ -485,9 +575,20 @@ pub fn synthesize(flash: &[u8]) -> Option<Box<[i16]>> {
     Some(rom)
 }
 
-fn fill(wave: usize, key: usize, z: &Zone, base: usize, region: &mut [i16]) {
+fn fill(
+    wave: usize,
+    key: usize,
+    z: &Zone,
+    base: usize,
+    region: &mut [i16],
+    own: Option<&Recording>,
+) {
     let mut audio = vec![0.0; region.len()];
-    if z.mode & 7 == 0 {
+    if z.mode & 7 == 0
+        && let Some(own) = own
+    {
+        audio.iter_mut().zip(&own.audio).for_each(|(o, x)| *o = *x);
+    } else if z.mode & 7 == 0 {
         let len = audio.len();
         let (mut noise, mut state) = (Noise(0x1234_5679 + key as u32), [0.0; 3]);
         for (i, x) in audio.iter_mut().enumerate() {
@@ -497,7 +598,10 @@ fn fill(wave: usize, key: usize, z: &Zone, base: usize, region: &mut [i16]) {
         // Single-cycle and one-loop zones repeat with the length of the loop.
         let frame = z.frame().unwrap_or(z.end - z.loop_start);
         let origin = z.loop_start - base.min(z.loop_start);
-        periodic(&mut audio, origin, frame, z, wave);
+        match own {
+            Some(own) => own.play(&mut audio, origin, frame, z),
+            None => periodic(&mut audio, origin, frame, z, wave),
+        }
     }
     store(region, &audio);
 }
@@ -535,6 +639,34 @@ mod tests {
                 let s: f32 = (1..200).map(|b| recipe(w)(b as f32 / 5.0, u)).sum();
                 assert!(s.is_finite() && s > 0.01, "wave {w} at {u}: {s}");
             }
+        }
+    }
+
+    #[test]
+    fn a_recorded_cycle_comes_back_with_its_shape() {
+        let z = Zone {
+            top_key: 60,
+            mode: 2,
+            period: 200.0,
+            start: 0,
+            loop_start: 0,
+            end: 200,
+        };
+        // A wavetable of two cycles: a fundamental, then a third harmonic.
+        let table: Vec<f32> = (0..2 * CYCLE)
+            .map(|i| {
+                let h = if i < CYCLE { 1.0 } else { 3.0 };
+                (TAU * h * i as f32 / CYCLE as f32).cos()
+            })
+            .collect();
+        let own = Recording::new(&table, 44_100);
+        assert_eq!(own.cycles.len(), 2);
+        let mut audio = vec![0.0; 400];
+        own.play(&mut audio, 0, 200, &z);
+        for (i, x) in audio.iter().enumerate() {
+            let h = if i < 200 { 1.0 } else { 3.0 };
+            let want = (TAU * h * i as f32 / 200.0).cos();
+            assert!((x - want).abs() < 0.01, "{i}: {x} {want}");
         }
     }
 }

@@ -42,7 +42,34 @@ enum Store {
     TopBit(usize),
     /// Panel LED.
     Lit(usize),
+    /// The insert effect's mix: a word that belongs to the preset, or another
+    /// one while a variation replaces the preset's own effect settings.
+    Mix,
 }
+
+/// The edited preset's record and the fields the firmware fills in late. A
+/// choice made on the panel arrives there after 220 to 270 ms, and is dropped
+/// if another button is pressed first.
+const EFFECT_CODE: usize = 0xDA20 + 0x14A;
+const VARIATION_KEPT: usize = 0xDA20 + 0x14C;
+const REVERB_KEPT: usize = 0xDA20 + 0x14D;
+const PRESET_MIX: usize = 0xDA20 + 0x88;
+const VARIATION_MIX: usize = 0xDA20 + 0x124;
+/// Longest wait for a choice to be taken over, and how often to look.
+const TAKEN: usize = 26_000;
+const LOOK: usize = 441;
+
+const EFFECT_SHOWN: Store = Store::Byte(0x6F17);
+const VARIATION_SHOWN: Store = Store::OrOff(0x6F19);
+const REVERB_SHOWN: Store = Store::OrOff(0x6F1B);
+
+/// Algorithm and program that the preset stores for each insert effect.
+const EFFECT_CODES: [u16; 41] = [
+    0x1205, 0x0102, 0x0104, 0x0105, 0x0106, 0x0107, 0x0108, 0x0109, 0x010A, 0x0401, 0x0402, 0x1E0C,
+    0x1E0D, 0x1E0E, 0x1E04, 0x1E05, 0x1E06, 0x1E08, 0x1E07, 0x1E00, 0x1E02, 0x1E03, 0x1E01, 0x0300,
+    0x1E09, 0x1E0A, 0x1E0B, 0x0E00, 0x1304, 0x1301, 0x1600, 0x1302, 0x1303, 0x1000, 0x0F00, 0x1103,
+    0x1101, 0x1102, 0x0A02, 0x1100, 0x1700,
+];
 
 /// How the panel reaches a setting.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -191,7 +218,7 @@ pub const REVERB_MIX: usize = 4;
 pub const TEMPO: usize = 5;
 /// Highest variation of each insert effect, counting from 0.
 pub const VARIATIONS: [i16; 41] = [
-    6, 8, 6, 8, 5, 5, 4, 6, 4, 7, 6, 4, 6, 3, 5, 5, 6, 5, 5, 6, 6, 6, 4, 9, 7, 4, 4, 12, 5, 6, 7,
+    5, 8, 6, 8, 5, 5, 4, 6, 4, 7, 6, 4, 6, 3, 5, 5, 6, 5, 5, 6, 6, 6, 4, 9, 7, 4, 4, 12, 5, 6, 7,
     11, 7, 6, 4, 4, 9, 4, 4, 6, 5,
 ];
 /// Settings that belong to a preset and so to a saved project.
@@ -206,28 +233,28 @@ pub const SETTINGS: [Setting; 43] = [
         "Insert Effect",
         (0, 40),
         &EFFECTS,
-        (Store::Byte(0x6F17), 0),
+        (EFFECT_SHOWN, 0),
         Reach::Direct(0x04),
     ),
     setting(
         "Variation",
         (-1, 12),
         &[],
-        (Store::OrOff(0x6F19), 0),
+        (VARIATION_SHOWN, 0),
         Reach::Steps(0x04, 0x16, 0x1D),
     ),
     setting(
         "Reverb",
         (-1, 7),
         &[],
-        (Store::OrOff(0x6F1B), 0),
+        (REVERB_SHOWN, 0),
         Reach::Steps(0x01, 0x16, 0x1D),
     ),
     setting(
         "Effect Mix",
         (0, 127),
         &[],
-        (Store::Word(0xDAA8), 0),
+        (Store::Mix, 0),
         Reach::Mix(0x04),
     ),
     setting(
@@ -391,11 +418,31 @@ fn press(m: &mut Machine, advance: &mut Advance, button: u8, rest: usize) {
 }
 
 impl Machine {
-    /// Current value of a panel setting.
+    /// Current value of a panel setting, as the edited preset has it.
     #[must_use]
     pub fn setting(&self, s: &Setting) -> i16 {
         let ram = &self.board.ram;
         match s.store {
+            EFFECT_SHOWN => {
+                let code = u16::from_be_bytes([ram[EFFECT_CODE], ram[EFFECT_CODE + 1]]);
+                let known = EFFECT_CODES.iter().position(|&c| c == code);
+                known.map_or_else(|| self.shown(s), |i| i as i16)
+            }
+            VARIATION_SHOWN => i16::from(ram[VARIATION_KEPT] as i8),
+            REVERB_SHOWN => i16::from(ram[REVERB_KEPT] as i8),
+            _ => self.shown(s),
+        }
+    }
+
+    /// The value as the panel's menus have it, which may be ahead.
+    fn shown(&self, s: &Setting) -> i16 {
+        let ram = &self.board.ram;
+        match s.store {
+            Store::Mix => {
+                let own = ram[VARIATION_KEPT] == 0xFF;
+                let at = if own { PRESET_MIX } else { VARIATION_MIX };
+                i16::from_be_bytes([ram[at], ram[at + 1]])
+            }
             Store::Byte(a) => i16::from(ram[a]) - s.base + s.min,
             Store::OrOff(a) => i16::from(ram[a] as i8),
             Store::Word(a) => i16::from_be_bytes([ram[a], ram[a + 1]]),
@@ -460,19 +507,20 @@ impl Machine {
         for _ in 0..2 {
             // The first press may only bring up the value; watch what it does.
             let mut stuck = 0;
-            while self.setting(s) != value && stuck < 4 {
-                let from = self.setting(s);
+            while self.shown(s) != value && stuck < 4 {
+                let from = self.shown(s);
                 let steps = (value - from).unsigned_abs().min(8);
                 for _ in 0..steps {
                     press(self, advance, if value < from { down } else { up }, PRESS);
                 }
                 advance(self, SETTLE);
-                stuck = if self.setting(s) == from {
-                    stuck + 1
-                } else {
-                    0
-                };
+                stuck = if self.shown(s) == from { stuck + 1 } else { 0 };
             }
+        }
+        let mut waited = 0;
+        while self.setting(s) != value && self.shown(s) == value && waited < TAKEN {
+            advance(self, LOOK);
+            waited += LOOK;
         }
         self.setting(s) == value
     }

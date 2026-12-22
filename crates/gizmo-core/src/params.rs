@@ -316,12 +316,14 @@ const PRESET_NAME: usize = 8;
 /// First preset of each factory bank in flash, and the distance to the next.
 const PRESET_TABLES: [usize; 2] = [0x2_7958, 0x3_BC08];
 const PRESET_SIZE: usize = 0x200;
+/// Where Save puts presets; blank until it is used.
+const USER_PRESETS: usize = 0xF_0000;
 /// Front-panel knob that selects the wave.
 const WAVE_KNOB: usize = 10;
 /// Checksums of the wave groups in flash; empty groups have 0.
 const WAVE_CHECKSUMS: usize = 0x1_9D48;
 const WAVE_GROUPS: usize = 72;
-const CURRENT_PRESET: usize = 0x42D1;
+const CURRENT_PRESET: usize = 0x7281;
 
 /// Distance from parameter number to offset in the sound record. The record
 /// has a tagged header before the envelopes and the LFO, hence the steps.
@@ -477,13 +479,21 @@ impl Machine {
         text(&self.board.ram[PRESET + PRESET_NAME..][..16])
     }
 
-    /// Names of the factory presets.
+    /// Names of the presets, those the user saved in place of the factory's.
     #[must_use]
     pub fn preset_names(&self) -> Vec<String> {
-        PRESET_TABLES
-            .iter()
-            .flat_map(|first| (0..PRESETS / 2).map(move |i| first + i * PRESET_SIZE))
-            .map(|at| text(&self.board.flash[at + PRESET_NAME..][..16]))
+        let flash = &self.board.flash;
+        (0..PRESETS)
+            .map(|i| {
+                let saved = USER_PRESETS + i * PRESET_SIZE;
+                let bank = PRESETS / 2;
+                if flash[saved + 4..].starts_with(b"PST1") {
+                    saved
+                } else {
+                    PRESET_TABLES[i / bank] + i % bank * PRESET_SIZE
+                }
+            })
+            .map(|at| text(&flash[at + PRESET_NAME..][..16]))
             .collect()
     }
 }

@@ -5,7 +5,7 @@ use gizmo_core::{
     machine::{Machine, SAMPLE_RATE},
     os_image,
     params::{self, preset},
-    settings::{self, SETTINGS, Setting},
+    settings::{self, EFFECT, EFFECTS, FX_MIX, SETTINGS, Setting, VARIATION, VARIATIONS},
     wave_rom,
 };
 use std::{path::PathBuf, sync::OnceLock};
@@ -273,7 +273,9 @@ fn every_panel_setting_can_be_reached_with_the_buttons() {
         let mut m = booted()?;
         // The number of variations depends on the effect; four always exist.
         let max = if s.name == "Variation" { 3 } else { s.max };
-        [s.min, max, i16::midpoint(s.min, max)]
+        // Only a preset brings its own effect settings, -1.
+        let min = if s.name == "Variation" { 0 } else { s.min };
+        [min, max, i16::midpoint(min, max)]
             .into_iter()
             .find_map(|v| {
                 let there = m.set(s, v, &mut |m, n| m.skip(n));
@@ -366,4 +368,46 @@ fn an_exported_preset_loads_into_another_machine() {
     other.skip(SAMPLE_RATE as usize);
     assert_eq!(other.preset_name(), m.preset_name());
     assert_eq!(other.value(2, 1, cutoff), 33);
+}
+
+/// Every effect is taken over by the edited preset, with its last variation
+/// and its own mix, and stays when something else is pressed.
+#[test]
+fn every_insert_effect_is_kept_by_the_preset() {
+    if images().is_none() {
+        return;
+    }
+    let check = |t: usize| -> Vec<String> {
+        let mut m = booted().expect("checked above");
+        let mut failures = vec![];
+        for e in (0..41).skip(t).step_by(4) {
+            let wanted = [
+                (EFFECT, e),
+                (VARIATION, VARIATIONS[e as usize]),
+                (FX_MIX, 40 + e),
+            ];
+            for (i, v) in wanted {
+                m.set(&SETTINGS[i], v, &mut |m, n| m.skip(n));
+            }
+            press(&mut m, 0x01);
+            for (i, v) in wanted {
+                let got = m.setting(&SETTINGS[i]);
+                if got != v {
+                    failures.push(format!(
+                        "{}: {} {v}, got {got}",
+                        EFFECTS[e as usize], SETTINGS[i].name
+                    ));
+                }
+            }
+        }
+        failures
+    };
+    let failures: Vec<String> = std::thread::scope(|scope| {
+        let threads: Vec<_> = (0..4).map(|t| scope.spawn(move || check(t))).collect();
+        threads
+            .into_iter()
+            .flat_map(|t| t.join().expect("no panic in a checking thread"))
+            .collect()
+    });
+    assert!(failures.is_empty(), "{failures:#?}");
 }
