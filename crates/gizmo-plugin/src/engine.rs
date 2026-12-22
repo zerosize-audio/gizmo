@@ -778,7 +778,7 @@ impl Worker {
 
 /// Sustain off, all sound off, all notes off, on every channel in use.
 fn silence(m: &mut Machine, base: u8) {
-    for channel in (0..4).map(|n| base + n & 15) {
+    for channel in (0..4).map(|n| (base + n) & 15) {
         for cc in [64, 120, 123] {
             m.midi(&[0xB0 | channel, cc, 0]);
         }

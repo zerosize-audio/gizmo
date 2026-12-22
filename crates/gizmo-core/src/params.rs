@@ -86,6 +86,20 @@ const BUSES: &[&str] = &[
     "Dry",
 ];
 
+impl Param {
+    /// The value as text.
+    #[must_use]
+    pub fn text(&self, value: i16) -> String {
+        match self.labels {
+            Labels::Names(names) => usize::try_from(value - self.min)
+                .ok()
+                .and_then(|i| names.get(i))
+                .map_or_else(|| value.to_string(), |&n| n.into()),
+            Labels::Number => value.to_string(),
+        }
+    }
+}
+
 const fn num(id: u8, name: &'static str, min: i16, max: i16) -> Param {
     Param {
         id,

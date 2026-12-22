@@ -1,12 +1,14 @@
 //! Gizmo runs the Ensoniq Fizmo's own operating system, supplied by the user,
 //! on emulated hardware and offers it as a CLAP and VST3 instrument.
 
+pub mod bg3d;
 pub mod editor;
 pub mod engine;
 pub mod files;
 pub mod params;
 pub mod patch;
 pub mod resampler;
+pub mod scale;
 
 use std::num::NonZeroU32;
 use std::sync::Arc;
@@ -52,6 +54,11 @@ impl Gizmo {
             ratio: 1.0,
             dials: REST,
         }
+    }
+
+    #[must_use]
+    pub fn parameters(&self) -> &GizmoParams {
+        &self.params
     }
 
     #[must_use]
