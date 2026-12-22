@@ -43,9 +43,9 @@ is here. The package renames the patches; these five were matched to factory pre
 | Iceland | 60 CozmicPad | 127 | **94%** | **92%** |
 | Rotorscope | 57 Organs | 100, 127 | **100%** | **99 to 100%** |
 | Falling Gong | 34 AtomicSplashDown | 127 | **96%** | **94%** |
-| Solid Motion | 46 NorthHunting Pad | 20, 88, 127 | **95 to 97%** | **96%** |
+| Solid Motion | 46 NorthHunting Pad | 20, 88, 127 | **96 to 98%** | **96 to 97%** |
 | Future Pipes | 56 Jim's Interupt | 20, 88, 127 | **98 to 99%** | **97 to 98%** |
-| **All** | | | **97.4%** | **96.6%** |
+| **All** | | | **97.8%** | **96.9%** |
 
 100% means that a recorded note differs from the emulator as much as two takes of the same note
 on the emulator differ from each other, and 0% that it is as far away as another preset is. The
@@ -65,7 +65,7 @@ velocity 127):
 | 60 CozmicPad | -3.9 | -4.0 | -4.0 |
 | 57 Organs | -9.0 | -9.0 | -8.9 |
 | 34 AtomicSplashDown | -2.1 | -2.2 | -2.2 |
-| 46 NorthHunting Pad | -6.2 | -5.4 | -5.6 |
+| 46 NorthHunting Pad | -6.2 | -5.5 | -5.7 |
 | 56 Jim's Interupt | -1.4 | -1.2 | -1.3 |
 
 What is left with the wavetables:
@@ -76,7 +76,8 @@ What is left with the wavetables:
 - Where two oscillators share a partial, it beats over seconds. When it is strong depends on
   tiny differences between the starts of the two, so on the exact speed of the CPU.
   Trying 96 speeds improved the notes it was tuned on, and did nothing for eight others. The
-  recordings cannot settle this.
+  recordings cannot settle this. The emulator scored against itself at six other speeds gets
+  98.2 to 99.3%, so that is the most to expect from any emulator while the speed is unknown.
 
 There is also the second half of the "various patches" clip on Vintage Synth Explorer (mono,
 64 kbit/s), an arpeggio at tempo 140 with G1, A#1 and C2 held. Its preset and settings are
@@ -261,8 +262,11 @@ that lost is put back in `tables.rs`, each step checked against the recorded not
   the ROM's range. Resonances that move are followed above that edge.
 - **Zones for other keys.** The directory shows which zones share frames. Those with shorter
   frames are low-passed at a quarter of the frame, and copies of the same length are duller than
-  the original. Every zone uses the full range of a word, except in LONG GONG 2 (-6.5 dB) and
-  QUITE ODD (-3 dB).
+  the original. Every zone uses the full range of a word, except in five waves.
+- **Levels.** The set has every wave at the same peak. Recorded notes show LONG GONG 2 6.5 dB
+  quieter than that, RAT BREATH X 3.6, QUITE ODD 3, U B RANDOM 2.3 and LIGHT YEARS 2.1. For
+  those in NorthHunting Pad the levels were fitted to the harmonics at three keys; the other two
+  came closer as well. Waves that no recorded preset uses may be off in the same way.
 - **VOWELS** keeps its formants at other pitches: its zones were sampled at different keys, so
   every partial moves with them.
 - **Frames that never played** at middle C, as in QUITE ODD, continue the sweep of the first ones

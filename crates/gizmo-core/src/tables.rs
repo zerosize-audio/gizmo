@@ -52,9 +52,10 @@ const LOOPS: [(usize, usize); 7] = [
 ];
 
 /// Waves that do not use the whole range of a word, and their level in dB:
-/// recorded notes have LONG GONG 2 and QUITE ODD this much quieter next to
-/// other waves.
-pub(crate) const QUIETER: [(usize, f32); 2] = [(4, -6.5), (16, -3.0)];
+/// recorded notes have them this much quieter next to other waves. For the last
+/// three, the levels of the harmonics in 15 notes agree on it.
+pub(crate) const QUIETER: [(usize, f32); 5] =
+    [(4, -6.5), (16, -3.0), (34, -2.1), (36, -3.6), (50, -2.3)];
 
 /// Moving the formants down to the lowest zone of VOWELS makes a few frames
 /// stand out. Recorded notes have the zone this much louder, in dB, than those
