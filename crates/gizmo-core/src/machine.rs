@@ -529,15 +529,11 @@ impl Machine {
         on
     }
 
-    /// Voices currently playing.
+    /// Voices that can be heard. The firmware leaves finished voices running at
+    /// zero volume until it needs them again, so those do not count.
     #[must_use]
     pub fn voices(&self) -> usize {
-        self.board
-            .otto
-            .v
-            .iter()
-            .filter(|v| v.cr & crate::otto48::cr::STOP == 0)
-            .count()
+        self.board.otto.audible()
     }
 
     /// Queues MIDI bytes; they arrive at the DUART at 31250 baud.

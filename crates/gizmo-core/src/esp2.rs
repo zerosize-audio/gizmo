@@ -378,6 +378,12 @@ impl Esp2 {
         self.raw[addr]
     }
 
+    /// Contents of general register `n`.
+    #[must_use]
+    pub fn gpr(&self, n: u8) -> i32 {
+        self.regs[at(n.into())]
+    }
+
     /// The compiled form of the running program, for diagnostics.
     #[must_use]
     pub fn trace_listing(&self) -> String {

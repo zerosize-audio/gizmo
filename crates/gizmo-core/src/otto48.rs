@@ -45,7 +45,7 @@ pub const BUSSES: usize = 16;
 #[derive(Clone, Copy, Default)]
 pub struct Voice {
     pub cr: u16,
-    bus: u8,
+    pub bus: u8,
     pub fc: u32,
     raw_ramp: [u16; 4],
     res_reg: u32,
@@ -444,6 +444,24 @@ impl Otto48 {
             self.v[i].cr &= !cr::IRQ;
             self.irqv = i as u8;
         }
+    }
+
+    /// Number of running voices whose volume is not zero.
+    #[must_use]
+    pub fn audible(&self) -> usize {
+        (0..self.active as usize)
+            .filter(|&i| {
+                let level = |n: usize| gain(self.lanes.level[n][i]);
+                self.v[i].cr & cr::STOP == 0 && level(LVOL) + level(RVOL) > 0.0
+            })
+            .count()
+    }
+
+    /// Filter coefficient registers K1 and K2 of voice `i`.
+    #[must_use]
+    pub fn filter_registers(&self, i: usize) -> (u32, u32) {
+        let reg = |n: usize| (self.lanes.level[n][i] >> RAMP_FRAC) as u32;
+        (reg(K1), reg(K2))
     }
 
     /// Sample periods that can pass before a voice may raise an interrupt; the

@@ -6,5 +6,6 @@ pub mod machine;
 pub mod os_image;
 pub mod otto48;
 pub mod panel;
+pub mod params;
 pub mod periph;
 pub mod wave_rom;
