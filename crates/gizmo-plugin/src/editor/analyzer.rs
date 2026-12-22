@@ -12,7 +12,7 @@ use nih_plug_egui::egui::{
     vec2,
 };
 use zerosize_ui::{
-    Button, Capsule, Label, Readout, Segment, Skin, Type, metrics, paint_tracked, rule,
+    Button, Capsule, Label, LevelMeter, Readout, Segment, Skin, Type, metrics, paint_tracked, rule,
     tracked_width,
 };
 
@@ -670,33 +670,35 @@ impl AnalyzerState {
             );
         }
 
-        // L / R Level Meters (exponent 1.6 scale, peak dot turns accent above -6 dB)
+        // Level meters; the scale spreads its top, and turns accent above -6 dB
         let mx0 = x0 + 36.0;
         let mx1 = x1 - 86.0;
-        for (c, y, ch_lbl) in [(0usize, 468.0, "L"), (1usize, 504.0, "R")] {
+        for (c, y, name) in [(0usize, 468.0, "L"), (1usize, 504.0, "R")] {
+            let meter = LevelMeter::new(self.lv[c])
+                .peak(self.pk[c])
+                .scale(|db| ((db.clamp(-60.0, 0.0) + 60.0) / 60.0).powf(1.6))
+                .hot(-6.0)
+                .thickness(4.5)
+                .width(mx1 - mx0)
+                .ticks(if c == 1 { METER_TICKS } else { &[] });
+            // The track is ten below the top of the widget.
+            let place = Rect::from_min_size(pos2(mx0, y - 10.0), vec2(mx1 - mx0, 20.0));
+            at(
+                ui,
+                place,
+                Box::new(move |ui| {
+                    ui.add(meter);
+                }),
+            );
+            let p = ui.painter();
             paint_tracked(
                 p,
                 pos2(x0, y),
                 Align2::LEFT_CENTER,
-                ch_lbl,
+                name,
                 Type::CAPTION,
                 skin.ink,
             );
-            p.line_segment(
-                [pos2(mx0, y), pos2(mx1, y)],
-                Stroke::new(2.0_f32, skin.line()),
-            );
-            let xl = meter_x(self.lv[c], mx0, mx1);
-            if xl > mx0 + 1.0 {
-                p.line_segment([pos2(mx0, y), pos2(xl, y)], Stroke::new(4.5_f32, skin.ink));
-            }
-            let xp = meter_x(self.pk[c], mx0, mx1);
-            let pcol = if self.pk[c] > -6.0 {
-                skin.accent
-            } else {
-                skin.ink
-            };
-            p.circle_filled(pos2(xp, y), 4.5, pcol);
             paint_tracked(
                 p,
                 pos2(x1, y),
@@ -704,28 +706,6 @@ impl AnalyzerState {
                 &format!("{:5.1} DB", self.lv[c].max(-90.0)),
                 Type::VALUE_SM.sized(11.5),
                 skin.ink_2(),
-            );
-        }
-        for &(db, lab) in &[
-            (-60.0f32, "-60"),
-            (-40.0, "-40"),
-            (-24.0, "-24"),
-            (-12.0, "-12"),
-            (-6.0, "-6"),
-            (0.0, "0"),
-        ] {
-            let x = meter_x(db, mx0, mx1);
-            p.line_segment(
-                [pos2(x, 522.0), pos2(x, 528.0)],
-                Stroke::new(1.0_f32, skin.ink_3()),
-            );
-            paint_tracked(
-                p,
-                pos2(x, 540.0),
-                Align2::CENTER_CENTER,
-                lab,
-                Type::SUBLABEL.sized(10.0),
-                skin.ink_3(),
             );
         }
 
@@ -937,11 +917,7 @@ fn stereo_correlation(l: &[f32], r: &[f32]) -> f32 {
     }
 }
 
-fn meter_x(db: f32, x0: f32, x1: f32) -> f32 {
-    let clamped = db.clamp(-60.0, 0.0);
-    let t = ((clamped + 60.0) / 60.0).powf(1.6);
-    x0 + t * (x1 - x0)
-}
+const METER_TICKS: &[f32] = &[-60.0, -40.0, -24.0, -12.0, -6.0, 0.0];
 
 fn draw_dashed_v(painter: &egui::Painter, x: f32, y0: f32, y1: f32, color: Color32) {
     let mut y = y0;

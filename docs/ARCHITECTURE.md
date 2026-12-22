@@ -123,5 +123,13 @@ CPU should pass it, which has not been measured.
 model is 347 deep) and checks that each of its 145 solids is closed. It writes
 `cad/gizmo.sculta`, a blueprint and the GLB the plugin embeds. Sculta itself was not
 available, so the `.sculta` file has not been evaluated. The positions of controls are
-approximate. The editor projects the model on the CPU and draws hidden-line art; it needs no
-OpenGL of its own.
+approximate.
+
+`bg3d.rs` draws it with OpenGL 3.2 core, after Bluebox's renderer: the solids fill the depth
+buffer in the skin's ground colour, then come sharp edges and the outlines of round parts,
+which the vertex shader picks. A drafting floor, brackets around the part a page is about
+and, on FILTER, a section that follows the cutoff complete it. It is one `Backdrop` layer of
+`zerosize-ui` and takes all its colours from the skin. The scene has a multisampled buffer
+of its own at one pixel per point and is copied behind the page. The OpenGL objects are
+dropped when a window opens, because hosts destroy the context with the window, and freed
+when the background is switched off. `tests/backdrop.rs` checks this on an EGL surface.

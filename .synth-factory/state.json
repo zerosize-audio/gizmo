@@ -50,7 +50,7 @@
     "boot_ms": 75,
     "realtime_x": 9.9,
     "sculta_watertight": false,
-    "test_count": 61,
+    "test_count": 63,
     "clean_repo_ok": true
   },
   "phases": {
@@ -76,8 +76,8 @@
     },
     "4": {
       "status": "in_progress",
-      "notes": "Model, blueprint, GLB and backdrop done, every solid closed by our own check; strict Sculta evaluation not run, Sculta was not available",
-      "updated_at": "2026-12-22T02:20:00+00:00"
+      "notes": "Model, blueprint, GLB and OpenGL 3.2 core backdrop done, every solid closed by our own check; strict Sculta evaluation not run, Sculta was not available",
+      "updated_at": "2026-12-22T07:45:00+00:00"
     },
     "5": {
       "status": "done",

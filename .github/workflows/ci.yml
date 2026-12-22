@@ -13,6 +13,7 @@ jobs:
       - run: >-
           sudo apt-get update && sudo apt-get install -y libgl-dev libx11-xcb-dev
           libxcb-icccm4-dev libxcb-dri2-0-dev libxkbcommon-x11-dev libxcursor-dev libwayland-dev
+          libegl1 libgl1-mesa-dri
       - run: rustup toolchain install stable --profile minimal -c rustfmt -c clippy && rustup default stable
       - run: factory/scripts/audit_clean_repo.sh
       - run: cargo fmt --all --check

@@ -32,6 +32,9 @@ use crate::scale;
 /// The violet of the case, with the lime of the lettering as accent.
 pub const SKIN: Skin = Skin::from_hex(0x24_12_4A, 0xF3_EE_FF, 0xC6_F5_3C).with_danger(0xFF_9A_8A);
 
+/// The oscillator parameter Cutoff of filter 1.
+const CUTOFF: u8 = 32;
+
 /// Notes the AUDITION button holds.
 const CHORD: [u8; 3] = [60, 64, 67];
 
@@ -347,6 +350,14 @@ impl Gui {
         let state = Arc::clone(&self.params.window);
         scale::apply_zoom(ctx, &state);
         self.bg.look(self.page.view());
+        let cutoff = Target::Osc {
+            sound: self.sound as u8,
+            osc: self.osc as u8,
+            id: CUTOFF,
+        };
+        let filtering = self.page == Page::Filter && self.ready();
+        self.bg
+            .cutoff(filtering.then(|| f32::from(self.patch.get(cutoff)) / 127.0));
         egui::CentralPanel::default()
             .frame(egui::Frame::NONE.fill(SKIN.ground))
             .show(ctx, |ui| {
@@ -586,6 +597,7 @@ pub fn create(params: Arc<GizmoParams>, shared: Arc<Shared>) -> Option<Box<dyn E
         |ctx, gui| {
             prepare(ctx);
             scale::apply_zoom(ctx, &gui.params.window);
+            gui.bg.reset_gl_context();
         },
         |ctx, setter, gui| gui.frame(ctx, Some(setter)),
     )
@@ -618,6 +630,23 @@ impl Headless {
     #[must_use]
     pub const fn page(&self) -> Page {
         self.gui.page
+    }
+
+    pub const fn show_backdrop(&mut self, on: bool) {
+        self.gui.bg.visible = on;
+    }
+
+    /// Whether the backdrop holds OpenGL objects.
+    #[must_use]
+    pub fn backdrop_loaded(&self) -> bool {
+        self.gui.bg.has_gl_resources()
+    }
+
+    /// As when the editor's window is opened again.
+    pub fn reopen(&mut self) {
+        self.ctx = egui::Context::default();
+        prepare(&self.ctx);
+        self.gui.bg.reset_gl_context();
     }
 
     pub const fn ctx(&self) -> &egui::Context {
