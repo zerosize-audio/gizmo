@@ -1,0 +1,74 @@
+{
+  "synth_name": "Ensoniq Fizmo",
+  "plugin_slug": "gizmo",
+  "theme": "custom",
+  "min_realtime_x": 10.0,
+  "inputs": {
+    "firmware_quarantine_dir": "private-os",
+    "firmware_files": [
+      {
+        "filename": "os/Ensoniq FIZMO OS v1.10.mid",
+        "size_bytes": 877198,
+        "sha256": "62c48d4d98839a3987c202a913884c846a3abeab724725406df019efa72755f3"
+      },
+      {
+        "filename": "os/fizmo_os_110.zip",
+        "size_bytes": 457081,
+        "sha256": "c18f25042ea97d282ed35a2d702c66476fb7c82cb8ac0809026d331b75d84f8d"
+      }
+    ],
+    "device_photos": []
+  },
+  "hardware": {
+    "cpu_isa": "Motorola MC68340 (CPU32)",
+    "audio_asics": [
+      "Ensoniq OTTO48",
+      "Ensoniq ESP2 (ES5511)"
+    ],
+    "native_sample_rate_hz": 44100,
+    "has_pcm_rom": true,
+    "needs_cc0_rom": true,
+    "synth_tabs": []
+  },
+  "metrics": {
+    "boot_ms": 81,
+    "realtime_x": 10.4,
+    "sculta_watertight": false,
+    "test_count": 16,
+    "clean_repo_ok": true
+  },
+  "phases": {
+    "0": {
+      "status": "done",
+      "notes": "Kit installed, firmware quarantined in private-os/ (ignored), audit passes",
+      "updated_at": "2026-12-22T00:14:42+00:00"
+    },
+    "1": {
+      "status": "in_progress",
+      "notes": "Hardware and NRPN map established; documents not written yet",
+      "updated_at": "2026-12-22T00:14:42+00:00"
+    },
+    "2": {
+      "status": "in_progress",
+      "notes": "CPU, OTTO48, ESP2, panel, MIDI and CC0 wave ROM run the unmodified OS; silicon_verify pending",
+      "updated_at": "2026-12-22T00:14:42+00:00"
+    },
+    "3": {
+      "status": "in_progress",
+      "notes": "About 10x at 48 voices; needs more headroom",
+      "updated_at": "2026-12-22T00:14:42+00:00"
+    },
+    "4": {
+      "status": "pending"
+    },
+    "5": {
+      "status": "pending"
+    },
+    "6": {
+      "status": "pending"
+    },
+    "7": {
+      "status": "pending"
+    }
+  }
+}

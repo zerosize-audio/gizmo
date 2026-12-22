@@ -1,0 +1,48 @@
+{
+  "name": "synth-factory",
+  "version": "1.1.0",
+  "description": "End-to-end Synth Emulator Software Factory: takes incoming synth firmware + device photos, performs hardware/firmware RE, implements pure-silicon emulation (>=10x RT), models the 3D hardware background in Sculta, builds the BYO-OS/ROM nih-plug VST3/CLAP UI on zerosize-ui (https://github.com/zerosize-audio/ui) with mandatory HOME/ANALYZER/SETUP + synth-specific tabs, runs visual/silicon QA, and installs locally.",
+  "entry": "workflow.py",
+  "args": {
+    "type": "object",
+    "required": ["synth_name", "plugin_slug", "firmware_path"],
+    "properties": {
+      "synth_name": {
+        "type": "string",
+        "description": "Human-readable hardware synthesizer name (e.g. 'Kawai K5000W', 'Sequential Evolver')."
+      },
+      "plugin_slug": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9_-]*$",
+        "description": "Lowercase plugin/crate identifier (e.g. 'k5000rs')."
+      },
+      "firmware_path": {
+        "type": "string",
+        "description": "Absolute path to the incoming synthesizer firmware binary or .zip archive (quarantined outside git in private-os/)."
+      },
+      "device_photos": {
+        "type": "array",
+        "items": { "type": "string" },
+        "default": [],
+        "description": "Optional list of local photo paths or official product/reference URLs for Sculta 3D CAD modeling."
+      },
+      "theme": {
+        "type": "string",
+        "enum": ["silver", "studio", "blueprint", "custom"],
+        "default": "silver",
+        "description": "zerosize-ui Skin preset (Skin::SILVER, Skin::STUDIO, Skin::BLUEPRINT, or custom Skin::from_hex)."
+      },
+      "min_realtime_x": {
+        "type": "number",
+        "default": 10.0,
+        "minimum": 1.0,
+        "description": "Minimum polyphonic realtime speed multiplier required in Phase 3."
+      },
+      "install_local": {
+        "type": "boolean",
+        "default": true,
+        "description": "Whether Phase 7 should codesign and install VST3 & CLAP locally into ~/Library/Audio/Plug-Ins/."
+      }
+    }
+  }
+}

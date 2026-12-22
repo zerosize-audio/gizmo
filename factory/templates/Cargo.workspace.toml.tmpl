@@ -1,0 +1,22 @@
+# Workspace Cargo.toml template for Synth Emulator Software Factory
+# Replace `<slug>` with your lowercase plugin identifier (e.g. `k5000rs`).
+# Requires Rust >= 1.88 (zerosize-ui uses edition 2024 and egui 0.31 matching nih_plug_egui).
+
+[workspace]
+resolver = "2"
+members = [
+    "crates/<slug>-core",
+    "crates/<slug>-plugin",
+    "xtask",
+]
+
+[workspace.dependencies]
+# Shared Zerosize Audio line-art UI kit (egui 0.31, Geist + Geist Mono embedded).
+# Pin `rev = "..."` or `tag = "..."` before cutting a public release.
+zerosize-ui = { git = "https://github.com/zerosize-audio/ui.git", branch = "main" }
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+opt-level = 3
+strip = "symbols"

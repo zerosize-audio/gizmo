@@ -1,0 +1,82 @@
+# Parametric Hardware Synthesizer CAD Template (Sculta-Pipe, millimeters, Z-up)
+# Proven pattern from Sequential Evolver, Roland V-Synth XT & Kawai K5000R.
+#
+# Evaluate strictly before embedding in bg3d.rs:
+#   sculta eval --strict --scene --out assets/<slug>_cad.glb --draw cad/<slug>_blueprint.svg cad/<slug>.sculta
+# Verify output reports: WT=ok NM=0 B=0 (zero warnings!)
+
+units("mm")
+
+# ---- Master Dimensions (replace with verified hardware manual specs!) ----
+W_FACE  = 482.0      # Front faceplate width (e.g. 482.0 mm for 19" rack, 273.0 mm for desktop)
+W_BODY  = 430.0      # Inner chassis width
+H_FACE  = 88.5       # Front faceplate height (88.5 mm = 2U, 177 mm = 4U)
+H_BODY  = 85.0       # Inner chassis height
+T_FACE  = 4.0        # Frontplate thickness
+D_BODY  = 262.0      # Chassis depth behind faceplate
+Z_FOOT  = 4.5        # Rubber desktop feet height
+Z_MID   = Z_FOOT + H_FACE / 2.0
+Y_FRONT = -(D_BODY + T_FACE) / 2.0   # -Y is outward front
+Y_BACK  = Y_FRONT + T_FACE + D_BODY  # +Y is rear I/O panel
+
+# Transform helper: author front controls in local (u=X right, v=Y up, w=Z outward) -> world (-Y front, +Z up)
+def to_front(m) = m | rot(90, 0, 0) | move(0, Y_FRONT, Z_MID)
+
+# ---- 1. Front Faceplate with Real Cutouts ----
+_lcd_cut    = box(120.0, 48.0, 12.0, at=(0.0, 8.0, -2.0))
+_phones_cut = cyl(5.2, 12.0, segs=24, at=(-175.0, -26.0, -2.0))
+
+_fp_slab = box(W_FACE, H_FACE, T_FACE, at=(0, 0, -T_FACE / 2.0))
+    | bevel("vertical", 2.0, segs=4)
+    | bevel("top_rim", 0.5, segs=2)
+    | cut(_lcd_cut)
+    | cut(_phones_cut)
+
+front_faceplate = to_front(_fp_slab)
+    | mat("faceplate", color=(0.82, 0.83, 0.85), metallic=0.88, roughness=0.28)
+    | flat()
+
+# ---- 2. Steel Chassis Body + Rear I/O Cutouts + Ventilation Louvers ----
+_body_raw = box(W_BODY, D_BODY, H_BODY, at=(0, Y_FRONT + T_FACE + D_BODY / 2.0, Z_FOOT + H_BODY / 2.0))
+    | bevel("top_rim", 0.8, segs=2)
+
+_ac_cut   = box(28.0, 12.0, 20.0, at=(145.0, Y_BACK - 2.0, 29.0))
+_midi_xs  = [-96.0, -120.0, -144.0]
+_midi_cut = [cyl(8.4, 12.0, segs=32, axis=y, at=(mx, Y_BACK - 2.0, 56.0)) for mx in _midi_xs]
+_out_xs   = [-96.0, -118.0]
+_out_cut  = [cyl(5.8, 12.0, segs=24, axis=y, at=(ox, Y_BACK - 2.0, 29.0)) for ox in _out_xs]
+
+chassis_body = _body_raw
+    | cut(_ac_cut)
+    | cut(_midi_cut)
+    | cut(_out_cut)
+    | mat("chassis_steel", color=(0.14, 0.15, 0.17), metallic=0.45, roughness=0.55)
+    | flat()
+
+# ---- 3. Recessed Display Bezel + Glass ----
+lcd_bezel = to_front(
+    box(126.0, 54.0, 2.0, at=(0.0, 8.0, 0.2)) | bevel("top_rim", 0.4, segs=2)
+) | mat("lcd_bezel", color=(0.08, 0.10, 0.14), metallic=0.1, roughness=0.25) | flat()
+
+# ---- 4. Knobs & Buttons (populate from device photo measurements!) ----
+def knob(u, v, r, h) = to_front(
+    cyl(r, h, segs=28, at=(u, v, h / 2.0)) | bevel("top_rim", 0.8, segs=2)
+)
+
+knobs = union([
+    knob(-120.0, -18.0, 9.0, 15.0),
+    knob( 120.0, -18.0, 14.0, 14.0),
+]) | mat("knobs", color=(0.12, 0.12, 0.14), metallic=0.2, roughness=0.45) | flat()
+
+# ---- 5. Rubber Feet ----
+_foot_coords = [(-W_BODY / 2.0 + 28.0, Y_FRONT + 34.0), (W_BODY / 2.0 - 28.0, Y_FRONT + 34.0),
+                (-W_BODY / 2.0 + 28.0, Y_BACK - 34.0),  (W_BODY / 2.0 - 28.0, Y_BACK - 34.0)]
+feet = union([
+    cyl(11.0, Z_FOOT, segs=24, at=(fx, fy, Z_FOOT / 2.0)) for (fx, fy) in _foot_coords
+]) | mat("rubber_feet", color=(0.08, 0.08, 0.09), metallic=0.0, roughness=0.85) | flat()
+
+# ---- 6. Rear Panel DIN MIDI & 1/4" Audio Jacks ----
+rear_jacks = union(
+    [cyl(8.0, 4.0, segs=24, axis=y, at=(mx, Y_BACK, 56.0)) for mx in _midi_xs] +
+    [cyl(5.5, 5.0, segs=20, axis=y, at=(ox, Y_BACK + 1.0, 29.0)) for ox in _out_xs]
+) | mat("rear_nickel", color=(0.75, 0.76, 0.78), metallic=0.92, roughness=0.24) | flat()

@@ -1,0 +1,86 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Synth Factory State",
+  "description": "Tracks pipeline progress, hardware facts, exit-gate metrics, and artifacts in .synth-factory/state.json",
+  "type": "object",
+  "required": ["synth_name", "plugin_slug", "theme", "min_realtime_x", "phases"],
+  "properties": {
+    "synth_name": { "type": "string" },
+    "plugin_slug": { "type": "string", "pattern": "^[a-z][a-z0-9_-]*$" },
+    "theme": {
+      "type": "string",
+      "enum": ["silver", "studio", "blueprint", "custom"],
+      "description": "zerosize-ui Skin preset (Skin::SILVER, Skin::STUDIO, Skin::BLUEPRINT, or custom Skin::from_hex)."
+    },
+    "skin_hex": {
+      "type": "object",
+      "description": "Optional custom 0xRRGGBB hex colors when theme == 'custom'. Must pass Skin::contrast(ground, ink) >= 7.0 and Skin::contrast(ground, accent) >= 3.0.",
+      "properties": {
+        "ground": { "type": "string", "pattern": "^#?[0-9A-Fa-f]{6}$" },
+        "ink": { "type": "string", "pattern": "^#?[0-9A-Fa-f]{6}$" },
+        "accent": { "type": "string", "pattern": "^#?[0-9A-Fa-f]{6}$" }
+      }
+    },
+    "min_realtime_x": { "type": "number", "minimum": 1.0, "default": 10.0 },
+    "inputs": {
+      "type": "object",
+      "properties": {
+        "firmware_quarantine_dir": { "type": "string" },
+        "firmware_files": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "filename": { "type": "string" },
+              "size_bytes": { "type": "integer" },
+              "sha256": { "type": "string" }
+            },
+            "required": ["filename", "size_bytes", "sha256"]
+          }
+        },
+        "device_photos": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "hardware": {
+      "type": "object",
+      "properties": {
+        "cpu_isa": { "type": "string" },
+        "audio_asics": { "type": "array", "items": { "type": "string" } },
+        "native_sample_rate_hz": { "type": "integer" },
+        "has_pcm_rom": { "type": "boolean" },
+        "needs_cc0_rom": { "type": "boolean" },
+        "dimensions_mm": {
+          "type": "object",
+          "properties": {
+            "w": { "type": "number" },
+            "d": { "type": "number" },
+            "h": { "type": "number" }
+          }
+        },
+        "synth_tabs": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "metrics": {
+      "type": "object",
+      "properties": {
+        "boot_ms": { "type": ["number", "null"] },
+        "realtime_x": { "type": ["number", "null"] },
+        "sculta_watertight": { "type": "boolean" },
+        "test_count": { "type": "integer" },
+        "clean_repo_ok": { "type": "boolean" }
+      }
+    },
+    "phases": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["status"],
+        "properties": {
+          "status": { "type": "string", "enum": ["pending", "in_progress", "done", "blocked"] },
+          "notes": { "type": "string" },
+          "updated_at": { "type": "string" }
+        }
+      }
+    }
+  }
+}
