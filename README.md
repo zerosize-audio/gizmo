@@ -10,10 +10,11 @@ There are no releases yet, so for now you [build it yourself](#building).
 
 ## Get the OS
 
-Gizmo runs Fizmo OS 1.10, which Ensoniq published as a free update for owners: a zip with a MIDI file in it. Use the copy that belongs to your instrument.
+Gizmo runs Fizmo OS 1.10, which Ensoniq published as a free update for owners: a zip with a MIDI file in it. The synthbin archive has a copy.
 
-1. Open the plugin and click **CHOOSE OS FILE**.
-2. Pick the zip. Don't unzip it, though the MIDI file inside and an unpacked 1 MB image work too.
+1. Download [Ensoniq FIZMO OS v1.10 flash update.zip](https://dbwbp.com/synthbin/Ensoniq%20FIZMO%20OS%20v1.10%20flash%20update.zip) (457 KB). If the link stops working, look for that name in the [archive's list](https://dbwbp.com/synthbin/).
+2. Open the plugin and click **CHOOSE OS FILE**.
+3. Pick the zip. Don't unzip it, though the MIDI file inside and an unpacked 1 MB image work too.
 
 Gizmo checks every block of the file and keeps a copy in its data folder, so new instances find it. SETUP shows that folder and opens it. The OS boots from scratch each time, in about a tenth of a second.
 
