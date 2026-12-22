@@ -259,6 +259,12 @@ impl Lanes {
 }
 
 impl Voice {
+    /// The resonance register: damping in the low nine bits, input gain above.
+    #[must_use]
+    pub const fn res(&self) -> u32 {
+        self.res_reg
+    }
+
     const fn set_step(&mut self) {
         let step = (self.fc as u64) << (FRAC - 11);
         self.step = if self.cr & cr::DIR == 0 {

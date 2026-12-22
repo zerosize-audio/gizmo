@@ -24,12 +24,31 @@ wave ROM.
 | Memory map, panel protocol, presets | Disassembly, then checked by running the OS |
 | **CPU clock 16 MHz** | Inferred: the 1 ms timer is loaded with 8000 counts of clock/2 |
 | **Bus timing, 3 clocks per 16-bit access** | Assumed: the MC68340's normal cycle without wait states |
-| **OTTO48 resonant filter mode** | Topology inferred from how the OS computes its coefficients |
+| **OTTO48 resonant filter mode** | Topology inferred from how the OS computes its coefficients; its top frequency agrees with a recording, its peak level does not |
 | **Level of the mix busses** | Inferred from the ES5506 family |
 | **Boot sector** | Missing from the update; replaced by our own code, below |
 
-Nothing has been compared with a real Fizmo. No service manual, schematic or wave ROM
-dump was found.
+No service manual, schematic or wave ROM dump was found.
+
+## Compared with a real Fizmo
+
+One recording so far: the second half of the "various patches" clip on Vintage Synth
+Explorer (mono, 64 kbit/s). It is preset 43, HiPass Arps, at tempo 140 with G1, A#1 and C2
+held; the knob positions are unknown.
+
+| | Recording | Gizmo |
+|---|---|---|
+| Arpeggio | Up, three octaves, 0.107 s steps | The same |
+| Filter sweep | 6.9 s, 16 beats | The same |
+| Resonance with the filter fully open | 7.3 kHz | 7.35 kHz, a sixth of the sample rate |
+| Spectrum with the filter open | | Within about 4 dB from 60 Hz to 4 kHz, up to 8 dB off above |
+| Resonant peak near 1 kHz, against the bass | +5 dB | **About -19 dB** |
+
+The last line is open. No setting of cutoff and resonance closes the gap, and neither does
+taking out poles 3 and 4 or halving the damping. It needs a recording with known settings.
+
+`crates/gizmo-core/examples/perform.rs` plays a list of timed notes, buttons, knobs and edits,
+for more comparisons like this.
 
 ## Memory map
 
