@@ -1,74 +1,96 @@
 # Gizmo
 
-The Ensoniq Fizmo (1998) as a VST3 and CLAP plugin. Gizmo emulates the hardware: the
-MC68340 processor, the 48-voice OTTO48 and the ESP2 effects chip. The instrument's own
-operating system runs on it, unmodified.
+![The HOME page](docs/screenshots/home.png)
 
-![Home page](docs/screenshots/home.png)
+An Ensoniq Fizmo as a VST3 and CLAP plugin. It emulates the hardware (the MC68340 processor, the 48-voice OTTO48 and the ESP2 effects chip) closely enough that Ensoniq's own OS boots inside it and makes the sound. The plugin ships none of Ensoniq's code: you give it the OS update, and it runs that.
 
-## Obtaining & Loading Firmware / ROMs
+It also comes with a wave ROM of its own, because the update doesn't contain the original one. That matters for the sound, see [The wave ROM](#the-wave-rom).
 
-This repository and its plugins contain no Ensoniq software, sounds or documents.
+There are no releases yet, so for now you [build it yourself](#building).
 
-1. **Operating system (needed).** Gizmo runs Fizmo OS 1.10, which Ensoniq published as a
-   free update for owners: a zip archive with a MIDI file in it. Use the copy that belongs to
-   your instrument.
-2. Open the plugin and press **CHOOSE OS FILE**. The zip, the MIDI file and an unpacked
-   1 MB image all work. Gizmo checks every block and keeps a copy in its data folder, which
-   SETUP shows and opens.
-3. **Wave ROM (optional).** The update does not contain the 4 MB sample ROM. Gizmo has
-   its own, newly generated and in the public domain (CC0 1.0). It is in tune and has all 58
-   waves, but **the factory presets will not sound like a real Fizmo with it**. If you
-   have dumped the ROM of your own instrument, load it on the ROM page. You can also
-   replace single waves with WAV files there.
+## Get the OS
 
-## Pages
+Gizmo runs Fizmo OS 1.10, which Ensoniq published as a free update for owners: a zip with a MIDI file in it. Use the copy that belongs to your instrument.
 
-| Page | |
-|---|---|
-| HOME | Preset, randomizer with undo, signal chain, eight knobs a DAW can automate (F, I, Z, M, O, mod wheel, pressure, volume) |
-| PRESETS | All 64 presets, yours in place of the factory's once saved |
-| WAVE, FILTER, ENV, MOD, MIX | Every parameter of the four sounds' two oscillators |
-| FX, ARP | Insert effect, reverb, arpeggiator |
-| PANEL | The instrument's display, lamps, 34 buttons and MIDI menu |
-| ANALYZER | Spectrum, levels, oscilloscope |
-| ROM, SETUP | Waves, files, SysEx import and export, window size |
+1. Open the plugin and click **CHOOSE OS FILE**.
+2. Pick the zip. Don't unzip it, though the MIDI file inside and an unpacked 1 MB image work too.
 
-Double-click a value to type it. Alt-click returns to the preset's value.
+Gizmo checks every block of the file and keeps a copy in its data folder, so new instances find it. SETUP shows that folder and opens it. The OS boots from scratch each time, in about a tenth of a second.
 
-![Panel page](docs/screenshots/panel.png)
+## The wave ROM
+
+The Fizmo plays its sounds from a 4 MB sample ROM that never appeared in an update. Gizmo has a newly generated one in its place, in the public domain (CC0 1.0). It is in tune and has all 58 waves, so everything plays, but **the factory presets won't sound like a real Fizmo with it**.
+
+The ROM page is where you change that:
+
+- **CHOOSE DUMP** loads the ROM of your own instrument, if you have dumped it.
+- **CHOOSE WAV** replaces a single wave. A WAV with cycles of 2048 samples becomes a transwave; anything else is laid out the way the original wave was.
+
+Pick what to use at the top of the page and click **LOAD ROM**, which restarts the instrument with it.
+
+## The editor
+
+HOME has the preset, a RANDOM button that rolls a new patch from the current one (with an amount, a scope and an undo), and eight knobs: F, I, Z, M, O, mod wheel, pressure and volume. All eight are host parameters you can automate.
+
+WAVE, FILTER, ENV, MOD and MIX edit both oscillators of all four sounds, FX the insert effect and the reverb, ARP the arpeggiator. PRESETS lists all 64, with yours in place of the factory's once you save over one. Double-click a value to type it, Alt-click to go back to the preset's.
+
+![The ENV page](docs/screenshots/env.png)
+
+PANEL is the instrument's front panel: its display, its lamps, all 34 buttons and its MIDI menu, for when you'd rather work the way the hardware does.
+
+![The PANEL page](docs/screenshots/panel.png)
+
+ANALYZER shows the spectrum, levels and waveform of what the plugin puts out.
+
+![The ANALYZER page](docs/screenshots/analyzer.png)
+
+Behind the pages a dim 3D model of the Fizmo turns to frame the controls each page is about. SETUP → 3D BACKGROUND turns it off, and then the plugin holds no 3D resources at all. The model is written in [Sculta](https://github.com/wrong-nebula/sculta), with the controls placed from photos of a real one.
+
+## Audio input
+
+The vocoder presets need audio coming in, and Gizmo has a stereo sidechain input for that. To send the input through the other insert effects as well, set **LINE INPUT** on the PANEL page to on.
+
+## Presets and projects
+
+- Your DAW project keeps the preset number, every value you edited and the last SysEx you imported.
+- **SAVE** on the PANEL page, pressed twice, stores the preset the way the hardware does. It goes into the data folder, so every project sees it.
+- SETUP → **IMPORT .SYX** and **EXPORT .SYX** exchange presets as SysEx files.
+
+## Good to know
+
+- Nobody has compared this with a real Fizmo yet. A few things are worked out from what the OS does, such as the exact filter topology and the CPU clock. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) says how sure each part is.
+- It has been developed and tested on Linux without a DAW: the engine, the editor and a host all run in tests. The macOS and Windows builds haven't been tried, so bug reports are welcome.
+- The emulator has to run faster than real time. With all 48 voices and effects it does so about 10 times over on one core of a 2.1 GHz Xeon.
+- Latency is about 12 ms, or the host's buffer plus 3 ms if that is more. The plugin reports it to the host.
+- A program change keeps the OS busy for about a third of a second, so leave a gap before the next note.
+- The plugin makes no network requests.
 
 ## Building
 
-Rust 1.94 or newer. On Linux also:
+You need Rust 1.94 or newer.
 
-```bash
+```sh
+cargo xtask bundle gizmo-plugin --release    # target/bundled/Gizmo.{vst3,clap}
+```
+
+On Linux you also need the usual X11 and OpenGL headers:
+
+```sh
 sudo apt install libgl-dev libx11-xcb-dev libxcb-icccm4-dev libxcb-dri2-0-dev libxkbcommon-x11-dev libxcursor-dev libwayland-dev
 ```
 
-```bash
-cargo xtask bundle gizmo-plugin --release
-```
+Then copy the plugins to your plugin folders, `~/.vst3` and `~/.clap` on Linux.
 
-The plugins appear in `target/bundled`.
+The tests that need the OS are skipped unless they find it:
 
-Tests that need the operating system are skipped unless they find it:
-
-```bash
+```sh
 SYNTH_FW_PATH=/path/to/os.zip cargo test --workspace --release
 ```
 
-## State of things
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) covers the emulation and the plugin's internals, [docs/SYSEX_MAP.md](docs/SYSEX_MAP.md) the parameters. `cargo xtask cad` rebuilds the 3D model and needs Sculta.
 
-- Developed and tested on Linux without a DAW or a display: headless host, editor and
-  engine tests. macOS and Windows have not been built.
-- Not compared with a real Fizmo. [ARCHITECTURE.md](docs/ARCHITECTURE.md) lists what is
-  inferred.
-- Real-time speed is about 10 times on one core of a 2.1 GHz Xeon with all 48 voices.
+## License and credits
 
-## Licence
+The source is MIT and the built-in waves are CC0 1.0. `vendor/` keeps its own licenses. The VST3 bindings that nih-plug uses are GPL-3.0, so a VST3 build you pass on is too. Plugin framework: [nih-plug](https://github.com/robbert-vdh/nih-plug). Interface: [zerosize-ui](https://github.com/zerosize-audio/ui).
 
-The source is MIT. The built-in waves are CC0 1.0. `vendor/` keeps its own licences. The
-VST3 bindings that nih-plug uses are GPL-3.0, so a VST3 binary you pass on is too.
-
-Ensoniq and Fizmo are trademarks of their owners, who have no part in this project.
+This is an independent project, not affiliated with or endorsed by Ensoniq or its successors. Ensoniq and Fizmo are trademarks of their owners. Please don't redistribute the OS with this plugin.
