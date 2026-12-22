@@ -28,13 +28,29 @@
     "native_sample_rate_hz": 44100,
     "has_pcm_rom": true,
     "needs_cc0_rom": true,
-    "synth_tabs": []
+    "synth_tabs": [
+      "PRESETS",
+      "WAVE",
+      "FILTER",
+      "ENV",
+      "MOD",
+      "MIX",
+      "FX",
+      "ARP",
+      "PANEL",
+      "ROM"
+    ],
+    "dimensions_mm": {
+      "w": 1029,
+      "d": 343,
+      "h": 127
+    }
   },
   "metrics": {
-    "boot_ms": 81,
-    "realtime_x": 10.4,
+    "boot_ms": 75,
+    "realtime_x": 9.9,
     "sculta_watertight": false,
-    "test_count": 16,
+    "test_count": 60,
     "clean_repo_ok": true
   },
   "phases": {
@@ -44,31 +60,44 @@
       "updated_at": "2026-12-22T00:14:42+00:00"
     },
     "1": {
-      "status": "in_progress",
-      "notes": "Hardware and NRPN map established; documents not written yet",
-      "updated_at": "2026-12-22T00:14:42+00:00"
+      "status": "done",
+      "notes": "docs/ARCHITECTURE.md and docs/SYSEX_MAP.md written; the body of preset dumps is not decoded",
+      "updated_at": "2026-12-22T02:20:00+00:00"
     },
     "2": {
-      "status": "in_progress",
-      "notes": "CPU, OTTO48, ESP2, panel, MIDI and CC0 wave ROM run the unmodified OS; silicon_verify pending",
-      "updated_at": "2026-12-22T00:14:42+00:00"
+      "status": "done",
+      "notes": "The unmodified OS runs; silicon_verify covers every parameter, setting, wave and preset",
+      "updated_at": "2026-12-22T02:20:00+00:00"
     },
     "3": {
       "status": "in_progress",
-      "notes": "About 10x at 48 voices; needs more headroom",
-      "updated_at": "2026-12-22T00:14:42+00:00"
+      "notes": "Median 9.9x (7.6 to 10.2) with 48 voices on a 2.1 GHz Xeon; the 10x gate is narrowly missed there",
+      "updated_at": "2026-12-22T02:20:00+00:00"
     },
     "4": {
-      "status": "pending"
+      "status": "in_progress",
+      "notes": "Model, blueprint, GLB and backdrop done, every solid closed by our own check; strict Sculta evaluation not run, Sculta was not available",
+      "updated_at": "2026-12-22T02:20:00+00:00"
     },
     "5": {
-      "status": "pending"
+      "status": "done",
+      "notes": "Worker engine, HOME, ANALYZER, SETUP, onboarding; headless host test finds no allocation in process()",
+      "updated_at": "2026-12-22T02:20:00+00:00"
     },
     "6": {
-      "status": "pending"
+      "status": "done",
+      "notes": "Ten synth-specific pages cover all mapped parameters",
+      "updated_at": "2026-12-22T02:20:00+00:00"
     },
     "7": {
-      "status": "pending"
+      "status": "in_progress",
+      "notes": "verify_gate.sh passes on Linux and all pages were inspected; 10x, Sculta, macOS signing and install, and a real DAW are open",
+      "updated_at": "2026-12-22T02:20:00+00:00"
     }
+  },
+  "skin_hex": {
+    "ground": "24124A",
+    "ink": "F3EEFF",
+    "accent": "C6F53C"
   }
 }

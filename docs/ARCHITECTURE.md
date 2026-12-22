@@ -1,0 +1,127 @@
+# Architecture
+
+Gizmo runs the unmodified Ensoniq Fizmo OS 1.10 on an emulated mainboard. No part
+of the synthesizer is modelled: envelopes, modulation, voice allocation, the
+arpeggiator and the effect microcode are the firmware's own.
+
+```text
+host MIDI, knobs, buttons ──► MC68340 ──registers──► OTTO48 ──15 mix words──► ESP2 ──► 44.1 kHz stereo
+                              (CPU32)                48 voices                 effects
+                                 │                      │                         │
+                       flash 1 MB, RAM 256 KB     wave ROM 4 MB            DRAM 64K words
+```
+
+The Fizmo has no analogue oscillators or filters. All sound starts as samples in the
+wave ROM.
+
+## How sure each part is
+
+| Item | Source |
+|---|---|
+| CPU32 instruction set, MC68340 timer, UARTs, DMA | Motorola's public manuals; the firmware's use of them |
+| ESP2 | Ensoniq's ESP2 programmer's and hardware specification |
+| OTTO48 registers | Read out of the OS driver; what matches the ES5506 follows its specification |
+| Memory map, panel protocol, presets | Disassembly, then checked by running the OS |
+| **CPU clock 16 MHz** | Inferred: the 1 ms timer is loaded with 8000 counts of clock/2 |
+| **Bus timing, 3 clocks per 16-bit access** | Assumed: the MC68340's normal cycle without wait states |
+| **OTTO48 resonant filter mode** | Topology inferred from how the OS computes its coefficients |
+| **Level of the mix busses** | Inferred from the ES5506 family |
+| **Boot sector** | Missing from the update; replaced by our own code, below |
+
+Nothing has been compared with a real Fizmo. No service manual, schematic or wave ROM
+dump was found.
+
+## Memory map
+
+| Address | Device |
+|---|---|
+| `0x00000000` | Flash, 1 MB. OS from `0x4000`; `0xC0000` up holds the user's presets, sounds and settings |
+| `0x00400000` | OTTO48 |
+| `0x00800000` | ESP2 host window, 32 bytes |
+| `0x00F00000` | MC68340 modules (MBAR): SIM `+0x000`, timer 1 `+0x600`, UARTs `+0x700`, DMA `+0x780` |
+| `0x0BE00000` | RAM, 256 KB. The stack starts at `0x0BE30000` |
+
+Accesses elsewhere are recorded as strays; a normal run has none.
+
+## Time
+
+The CPU, UARTs, timer and DMA share a cycle counter; interrupts are raised at the exact
+cycle they are due. Audio is rendered lazily: sample periods collect until the CPU
+touches an audio chip, a voice is about to interrupt, or the block ends, so the order of
+events is the same as in lockstep. The OS's idle loop is recognised and skipped.
+
+UART channel A is MIDI at 31250 baud, channel B the front panel. Host MIDI goes in at the
+wire's speed. A program change keeps the OS busy for about 0.36 s.
+
+## OTTO48 (`otto48.rs`)
+
+Register 0x7C selects the voice for these 32-bit registers:
+
+| Offset | Register | | Offset | Register |
+|---|---|---|---|---|
+| 0x00 | Control | | 0x24, 0x28 | K1, K1 ramp |
+| 0x04 | Frequency | | 0x2C | Loop start |
+| 0x08, 0x0C | Left volume, ramp | | 0x30, 0x34 | Loop end, fraction |
+| 0x10, 0x14 | Right volume, ramp | | 0x38, 0x3C | Position, fraction |
+| 0x18 | Ramp count | | 0x40 to 0x54 | Filter state; 0x48 is resonance in RES mode |
+| 0x1C, 0x20 | K2, K2 ramp | | 0x6C | Voices - 1 |
+| 0x70 | Mode | | 0x78 | Interrupt vector |
+
+Control bits: 0-1 stop, 2 ignore loop end, 3-4 loop mode, 5 interrupt enable, 6 direction,
+7 interrupt, 8-9 filter type, 10 resonance, 12-15 output bus, 16 records to waveform
+memory, 19 start strobe. Address bits 28-29 choose the wave ROM (2) or expansion (1).
+
+A Transwave is a chain of single-cycle frames. The OS moves the loop registers when a voice
+interrupts at the end of a frame; the chip carries on at the loop start meanwhile.
+
+## ESP2 (`esp2.rs`, `esp2/trace.rs`)
+
+192 microinstructions fit into a sample period. Memory at `0xC00000` is the window
+through which the OTTO48's mix arrives; `0x600000` is the 64K-word delay DRAM. Serial port
+0 is the audio input (vocoder presets), port 1 the main output.
+
+Straight runs of microcode are compiled to batches of simple operations. The interpreter
+stays as the reference: random programs must leave both in the same state.
+
+## Boot sector (`boot.rs`)
+
+The update file begins at `0x4000`. Our stand-in for the 16 KB below it gives the CPU a
+stack pointer and jumps to the OS. The OS also takes the address of a flash burning
+routine from the word at `0x3EC` and keeps it at RAM `0x0BE00808`; ours is original 68000
+code that rebuilds, erases and programs a 64 KB sector. The slot at `0x3F8`, which receives
+an OS update, returns at once.
+
+## Wave ROM (`wave_rom.rs`)
+
+The ROM never appeared in an update, but its directory did: 171 key zones in flash at
+`0x18F78`, with address, loop, frame length and pitch. The built-in ROM fills those zones with
+newly generated audio (CC0 1.0), so the firmware finds loops and tuning where it expects
+them. **Factory presets therefore play correctly but do not sound like a Fizmo's.** For that
+the user needs a dump of their own instrument's ROM. Own WAV files can replace any of the
+58 waves.
+
+## Plugin (`gizmo-plugin`)
+
+- A worker thread owns the machine and stays one host block plus 128 samples ahead. That is
+  the reported latency.
+- `process()` reads a stereo ring, resamples with a Hermite curve, and queues MIDI events
+  with the sample they are due at. A test counts its memory requests: zero.
+- Edits go through NRPN, knobs and buttons ([SYSEX_MAP.md](SYSEX_MAP.md)); the editor shows
+  what it then reads back from the instrument's RAM.
+- A project keeps the preset number, every edited value and the last imported SysEx.
+
+## Speed
+
+`gizmo-bench --bench` holds all 48 voices with effects. On the 2.1 GHz Xeon
+used for development, twelve runs gave 7.6 to 10.2 times real time, median 9.9, and boot took
+about 75 ms. **The project's target is 10, so it is only just missed there.** A faster desktop
+CPU should pass it, which has not been measured.
+
+## 3D background
+
+`cargo xtask cad` builds the case from the published dimensions (1029 x 343 x 127 mm; the
+model is 347 deep) and checks that each of its 145 solids is closed. It writes
+`cad/gizmo.sculta`, a blueprint and the GLB the plugin embeds. Sculta itself was not
+available, so the `.sculta` file has not been evaluated. The positions of controls are
+approximate. The editor projects the model on the CPU and draws hidden-line art; it needs no
+OpenGL of its own.
