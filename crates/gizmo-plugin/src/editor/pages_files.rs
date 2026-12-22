@@ -23,6 +23,7 @@ use crate::scale;
 enum Pick {
     Os,
     Dump,
+    Tables,
     Wave(usize),
     Import,
     Export,
@@ -86,6 +87,12 @@ impl Gui {
                         .pick_file(),
                 ),
                 Pick::Dump => Box::pin(dialog.set_title("4 MB wave ROM dump").pick_file()),
+                Pick::Tables => Box::pin(
+                    dialog
+                        .set_title("Zip archive of Fizmo wavetables for Vital")
+                        .add_filter("Wavetables", &["zip"])
+                        .pick_file(),
+                ),
                 Pick::Wave(_) => Box::pin(dialog.add_filter("WAV", &["wav"]).pick_file()),
                 Pick::Import => Box::pin(dialog.add_filter("SysEx", &["syx", "mid"]).pick_file()),
                 Pick::Export => Box::pin(
@@ -113,6 +120,10 @@ impl Gui {
             Pick::Os => store.import_os(&path).map(|()| self.boot()),
             Pick::Dump => store.import_dump(&path).map(|()| {
                 self.settings.rom = RomKind::Dump;
+                self.boot();
+            }),
+            Pick::Tables => store.import_tables(&path).map(|()| {
+                self.settings.rom = RomKind::Tables;
                 self.boot();
             }),
             Pick::Wave(n) => store.import_wave(n, &path).map(|name| {
@@ -189,11 +200,12 @@ impl Gui {
         at(ui, area(LEFT, 84.0, 500.0, 60.0), |ui| {
             ui.add(Label::title("Wave ROM").style(Type::TITLE.sized(36.0)));
         });
-        let mut kind = self.settings.rom as usize;
-        at(ui, area(RIGHT - 560.0, 92.0, 560.0, 36.0), |ui| {
+        let now = RomKind::ALL.iter().position(|k| *k == self.settings.rom);
+        let mut kind = now.unwrap_or(0);
+        at(ui, area(RIGHT - 700.0, 92.0, 700.0, 36.0), |ui| {
             ui.add(Segment::new(&mut kind, &RomKind::LABELS).caption("USE"));
         });
-        let kind = [RomKind::BuiltIn, RomKind::Custom, RomKind::Dump][kind];
+        let kind = RomKind::ALL[kind.min(RomKind::ALL.len() - 1)];
         if kind != self.settings.rom {
             self.settings.rom = kind;
             self.save_settings();
@@ -272,6 +284,9 @@ impl Gui {
         }
         at(ui, area(RIGHT - 210.0, 646.0, 210.0, 120.0), |ui| {
             ui.spacing_mut().item_spacing.y = 12.0;
+            if ui.add(Button::new("CHOOSE TABLES").width(210.0)).clicked() {
+                self.ask(Pick::Tables);
+            }
             if ui.add(Button::new("CHOOSE DUMP").width(210.0)).clicked() {
                 self.ask(Pick::Dump);
             }
@@ -333,7 +348,7 @@ impl Gui {
         at(ui, row(230.0), |ui| {
             ui.add(Segment::new(&mut kind, &RomKind::LABELS))
         });
-        let kind = [RomKind::BuiltIn, RomKind::Custom, RomKind::Dump][kind];
+        let kind = RomKind::ALL[kind.min(RomKind::ALL.len() - 1)];
         if kind != self.settings.rom {
             self.settings.rom = kind;
             self.boot();

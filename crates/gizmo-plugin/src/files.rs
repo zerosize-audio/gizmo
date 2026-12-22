@@ -9,6 +9,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use gizmo_core::os_image::{self, USER_AREA};
+use gizmo_core::tables::Tables;
 use gizmo_core::wave_rom::{self, Recording};
 use gizmo_core::{params::WAVES, wav};
 use serde::{Deserialize, Serialize};
@@ -22,10 +23,13 @@ pub enum RomKind {
     Custom,
     /// A dump of the user's own instrument.
     Dump,
+    /// Rebuilt from a set of wavetables of the instrument.
+    Tables,
 }
 
 impl RomKind {
-    pub const LABELS: [&'static str; 3] = ["BUILT-IN CC0", "CUSTOM", "OWN DUMP"];
+    pub const ALL: [Self; 4] = [Self::BuiltIn, Self::Custom, Self::Tables, Self::Dump];
+    pub const LABELS: [&'static str; 4] = ["BUILT-IN CC0", "CUSTOM", "WAVETABLES", "OWN DUMP"];
 }
 
 /// Preferences of this computer, not of a project.
@@ -150,6 +154,17 @@ impl Store {
         self.write(&self.dir.join("wave-rom.bin"), &bytes)
     }
 
+    /// Checks a zip archive of wavetables and keeps a copy.
+    ///
+    /// # Errors
+    ///
+    /// If the archive has no table of a Fizmo wave.
+    pub fn import_tables(&self, from: &Path) -> Result<(), String> {
+        let bytes = read(from)?;
+        Tables::read(&bytes)?;
+        self.write(&self.dir.join("wavetables.zip"), &bytes)
+    }
+
     /// Checks a WAV file and keeps a copy for panel wave `number`.
     ///
     /// # Errors
@@ -216,6 +231,17 @@ impl Store {
                 let label = format!("CUSTOM · {} OWN WAVES", own.len());
                 (rom.ok_or("This is not Fizmo OS 1.10")?, label)
             }
+            RomKind::Tables => {
+                let set = fs::read(self.dir.join("wavetables.zip")).ok();
+                if let Some(set) = set.and_then(|f| Tables::read(&f).ok()) {
+                    let rom = wave_rom::synthesize_from(&flash, &set);
+                    let label = format!("WAVETABLES · {} WAVES", set.len());
+                    (rom.ok_or("This is not Fizmo OS 1.10")?, label)
+                } else {
+                    warning = Some("No wavetables chosen yet; using the built-in ROM".into());
+                    (built_in()?, "BUILT-IN CC0".into())
+                }
+            }
             RomKind::Dump => {
                 let dump = fs::read(self.dir.join("wave-rom.bin")).ok();
                 if let Some(rom) = dump.and_then(|d| wave_rom::from_dump(&d)) {
@@ -273,6 +299,7 @@ mod tests {
         fs::write(&junk, [0; 100]).unwrap();
         assert!(s.import_os(&junk).is_err());
         assert!(s.import_dump(&junk).is_err());
+        assert!(s.import_tables(&junk).is_err());
         assert!(s.import_wave(1, &junk).is_err());
         assert!(!s.os_path().exists());
         fs::remove_dir_all(s.dir()).unwrap();

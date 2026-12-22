@@ -2,7 +2,7 @@
 //! for comparisons with recordings of the instrument.
 //!
 //! ```text
-//! perform <OS file> <score> <seconds> <out.wav> [--regs]
+//! perform <OS file> <score> <seconds> <out.wav> [--regs] [--rom <4 MB dump or zip of wavetables>]
 //! ```
 //!
 //! A line of the score is a time in seconds and one of `midi <hex bytes>`,
@@ -16,6 +16,7 @@ use gizmo_core::machine::Machine;
 use gizmo_core::params::{
     ENVELOPES, FILTER_1, FILTER_2, LEVEL, LFO, OSCILLATORS, PITCH, SOUNDS, WAVE,
 };
+use gizmo_core::tables::Tables;
 use gizmo_core::{os_image, wave_rom};
 
 fn show(m: &Machine) {
@@ -34,7 +35,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         return Err("usage: perform <OS file> <score> <seconds> <out.wav> [--regs]".into());
     };
     let flash = os_image::load(&std::fs::read(os)?)?;
-    let rom = wave_rom::synthesize(&flash).ok_or("no wave directory")?;
+    let own = rest.iter().skip_while(|r| *r != "--rom").nth(1);
+    let rom = match own.map(std::fs::read).transpose()? {
+        Some(file) if file.starts_with(b"PK") => {
+            wave_rom::synthesize_from(&flash, &Tables::read(&file)?)
+        }
+        Some(file) => wave_rom::from_dump(&file),
+        None => wave_rom::synthesize(&flash),
+    }
+    .ok_or("no wave ROM")?;
     let score = std::fs::read_to_string(score)?;
     let mut events: Vec<(i64, Vec<&str>)> = vec![];
     for line in score.lines().filter(|l| !l.trim().is_empty()) {

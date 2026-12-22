@@ -9,9 +9,11 @@
 //! (CC0 1.0); it is original and does not reproduce Ensoniq's recordings.
 
 use std::collections::BTreeMap;
-use std::f32::consts::{PI, TAU};
+use std::f32::consts::TAU;
 
 use crate::otto48::ROM_WORDS;
+use crate::shapes::Shape;
+use crate::tables::{self, Tables};
 
 const DIRECTORY: usize = 0x1_8F78;
 const RECORDS: usize = 171;
@@ -120,217 +122,6 @@ fn hash(a: usize, b: usize) -> f32 {
     n.unit()
 }
 
-/// Amplitude of a partial at `h` times the fundamental, `u` of the way through
-/// the wave (0..1).
-type Spectrum = fn(h: f32, u: f32) -> f32;
-
-fn bump(x: f32, centre: f32, width: f32) -> f32 {
-    (-((x - centre) / width).powi(2)).exp()
-}
-
-/// Sawtooth through a resonant low-pass at `cut` harmonics.
-fn swept(h: f32, cut: f32, q: f32) -> f32 {
-    let r = h / cut.max(0.5);
-    let gain = 1.0 / ((1.0 - r * r).powi(2) + (r / q).powi(2)).sqrt();
-    gain.min(q) / h * if r > 1.0 { 1.0 / r } else { 1.0 }
-}
-
-fn odd(h: f32) -> f32 {
-    if h as u32 & 1 == 1 { 1.0 } else { 0.0 }
-}
-
-/// Vowel spectrum: three formants over a glottal slope, at a 110 Hz fundamental.
-fn vowel(h: f32, f: [f32; 3]) -> f32 {
-    let hz = h * 110.0;
-    let peaks = bump(hz, f[0], 130.0) + 0.6 * bump(hz, f[1], 170.0) + 0.35 * bump(hz, f[2], 260.0);
-    (0.03 + peaks) / h.sqrt()
-}
-
-const VOWELS: [[f32; 3]; 5] = [
-    [730.0, 1090.0, 2440.0],
-    [530.0, 1840.0, 2480.0],
-    [270.0, 2290.0, 3010.0],
-    [570.0, 840.0, 2410.0],
-    [300.0, 870.0, 2240.0],
-];
-
-fn morph(points: &[[f32; 3]], u: f32) -> [f32; 3] {
-    let x = u * (points.len() - 1) as f32;
-    let i = (x as usize).min(points.len() - 2);
-    let t = x - i as f32;
-    core::array::from_fn(|k| points[i][k] * (1.0 - t) + points[i + 1][k] * t)
-}
-
-/// Decaying struck-metal partials; `ratios` need not be integers.
-fn struck(h: f32, u: f32, ratios: &[f32], decay: f32) -> f32 {
-    ratios
-        .iter()
-        .enumerate()
-        .map(|(i, &r)| bump(h, r, 0.04) * (-(i as f32) * decay * u).exp() / (1.0 + 0.35 * i as f32))
-        .sum()
-}
-
-/// Random spectrum that changes at each of `steps` points.
-fn stepped(h: f32, u: f32, steps: f32, seed: usize) -> f32 {
-    let s = (u * steps) as usize;
-    let v = hash(seed + s, h as usize);
-    v * v * v / h.sqrt()
-}
-
-/// Random spectra blending smoothly from one to the next.
-fn drifting(h: f32, u: f32, steps: f32, seed: usize, tilt: f32) -> f32 {
-    let x = u * steps;
-    let (s, t) = (x as usize, x.fract());
-    let at = |i| hash(seed + i, h as usize).powi(2);
-    (at(s) * (1.0 - t) + at(s + 1) * t) / h.powf(tilt)
-}
-
-const BELL: [f32; 7] = [0.5, 1.0, 1.2, 1.5, 2.0, 2.67, 4.0];
-const GONG: [f32; 9] = [1.0, 1.36, 1.72, 2.05, 2.5, 3.1, 3.77, 4.9, 6.2];
-const TUBE: [f32; 7] = [1.0, 2.76, 4.07, 5.4, 6.8, 8.93, 11.2];
-
-/// How a panel wave (from 1) is generated. Wave 3 is the drum map.
-fn recipe(wave: usize) -> Spectrum {
-    match wave {
-        1 => |h, _| 1.0 / h,
-        2 => |h, _| odd(h) / h,
-        4 => |h, u| struck(h, u, &GONG, 0.7),
-        5 => |h, u| struck(h, u, &[1.0, 2.0, 3.01, 5.0, 7.0, 9.0], 0.9),
-        6 => |h, u| bump(h, 1.0 + 14.0 * (1.0 - (2.0 * u - 1.0).abs()), 1.6) + 0.3 / h,
-        7 => |h, u| {
-            if h < 2.0 {
-                0.4
-            } else {
-                stepped(h, u, 48.0, 700) * 1.8 * (h / 8.0).min(1.0)
-            }
-        },
-        8 => |h, u| struck(h, u, &TUBE, 1.1),
-        9 => |h, u| struck(h, u, &BELL, 0.8),
-        10 => |h, u| struck(h, u, &[1.0, 2.0, 2.4, 3.0, 4.0, 5.33, 8.0], 1.0),
-        11 => |h, u| {
-            struck(
-                h,
-                u,
-                &[1.0, 1.5, 2.0, 3.0, 4.5, 6.0],
-                0.4 + 0.6 * (u * 5.0).fract(),
-            )
-        },
-        12 => |h, u| swept(h, 2.0 + 22.0 * (1.0 - (u * 8.0).fract()), 7.0),
-        13 => |h, u| odd(h) * swept(h, 3.0 + 40.0 * u, 1.2),
-        14 => |h, u| swept(h, 1.0 * 40f32.powf(1.0 - u), 6.0),
-        15 => |h, u| odd(h) * swept(h, 30f32.powf(u), 3.0) + 0.2 * bump(h, 2.0, 0.5),
-        16 => |h, u| odd(h) / h.powf(0.4 + 1.6 * u),
-        17 => |h, u| swept(h, 2.0 + (u * 12.0).floor() * 2.5, 8.0),
-        18 => |h, u| swept(h, 48f32.powf(u), 9.0),
-        19 => |h, u| {
-            bump(h, 1.0, 0.3)
-                + (0.6 * bump(h, 14.0, 0.8) + 0.3 * bump(h, 3.0, 0.4)) * (-3.0 * u).exp()
-        },
-        20 => |h, u| swept(h, 1.0 + 30.0 * (-4.0 * u).exp(), 6.0),
-        21 => |h, u| vowel(h, morph(&VOWELS, u)),
-        22 => |h, u| {
-            vowel(h, VOWELS[(u * 14.99) as usize * 7 % 5])
-                * (0.35 + 0.65 * (PI * (u * 15.0).fract()).sin())
-        },
-        23 => |h, u| {
-            odd(h) * 0.4 * vowel(h, morph(&VOWELS, u))
-                + vowel(h, morph(&[VOWELS[2], VOWELS[4], VOWELS[1]], u))
-        },
-        24 => |h, u| {
-            vowel(
-                h,
-                morph(&[[660.0, 1720.0, 2410.0], [620.0, 1650.0, 2380.0]], u),
-            )
-        },
-        25 => |h, u| vowel(h, morph(&[VOWELS[0], [700.0, 1150.0, 2500.0]], u)),
-        26 => |h, u| vowel(h, morph(&[VOWELS[2], [290.0, 2200.0, 3050.0]], u)),
-        27 => |h, u| vowel(h, morph(&[VOWELS[4], [320.0, 820.0, 2200.0]], u)),
-        28 => |h, u| bump(h, 1.0 + (u * 24.0).floor(), 0.5) + 0.35 * bump(h, 1.0, 0.4),
-        29 => |h, u| swept(h, 24.0 * (-3.0 * u).exp() + 1.5, 5.0),
-        30 => |h, u| drifting(h, u, 9.0, 3000, 0.4) * bump(h, 6.0 + 10.0 * u, 9.0),
-        31 => |h, u| {
-            bump(h, 1.0, 0.3)
-                + 0.5 * (-1.5 * u).exp() * bump(h, 2.0, 0.4)
-                + 0.35 * (-4.0 * u).exp() * bump(h, 7.0, 1.2)
-        },
-        32 => |h, u| stepped(h, u, 16.0, 3200),
-        33 => |h, u| {
-            swept(
-                h,
-                [3.0, 14.0, 6.0, 24.0, 4.0, 10.0, 30.0, 5.0][(u * 7.99) as usize],
-                5.0,
-            )
-        },
-        34 => |h, u| drifting(h, u, 24.0, 3400, 0.8),
-        35 => |h, u| odd(h) * swept(h, [20.0, 4.0, 12.0, 3.0][(u * 15.99) as usize % 4], 4.0),
-        36 => |h, u| drifting(h, u, 60.0, 3600, 0.2) * bump(h, 14.0, 9.0) + 0.2 / h,
-        37 => |h, u| (PI * h * (0.5 - 0.46 * u)).sin().abs() / h,
-        38 => |h, u| swept(h, 2.0 + 28.0 * hash(3800, (u * 32.0) as usize), 6.0),
-        39 => |h, u| drifting(h, u, 12.0, 3900, 0.7) * bump(h, 4.0 + 12.0 * u, 7.0),
-        40 => |h, u| drifting(h, u, 12.0, 4000, 0.4) * bump(h, 16.0 - 12.0 * u, 7.0),
-        41 => |h, u| {
-            bump(h, 3.0 + 9.0 * (0.5 - 0.5 * (TAU * u).cos()), 2.0)
-                + bump(h, 16.0 * u, 1.2)
-                + 0.4 / h
-        },
-        42 => |h, _| bump(h, 1.0, 0.2),
-        43 => {
-            |h, u| odd(h) * swept(h, 1.5 + 20.0 * (1.0 - u).powi(2), 8.0) + 0.4 * bump(h, 1.0, 0.3)
-        }
-        44 => |h, u| swept(h, 2.0 + 16.0 * (-2.5 * u).exp(), 2.5),
-        45 => |h, u| {
-            if (u * 16.0) as u32 & 1 == 0 {
-                swept(h, 18.0, 3.0)
-            } else {
-                0.6 * vowel(h, VOWELS[(u * 15.99) as usize % 5])
-            }
-        },
-        46 => |h, u| {
-            if (u * 8.0) as u32 & 1 == 0 {
-                odd(h) / h
-            } else {
-                stepped(h, u, 8.0, 4600)
-            }
-        },
-        47 => |h, u| {
-            if h <= 1.0 + (u * 16.0).floor() {
-                1.0 / h.sqrt()
-            } else {
-                0.0
-            }
-        },
-        48 => |h, u| (PI * h * 0.12).sin().abs() / h.sqrt() * (-(h / 20.0) * 3.0 * u).exp(),
-        49 => |h, u| {
-            swept(
-                h,
-                [24.0, 6.0, 6.0, 16.0, 3.0, 12.0][(u * 11.99) as usize % 6],
-                6.0,
-            )
-        },
-        50 => |h, u| stepped(h, u, 64.0, 5000),
-        51 => |h, u| bump(h, 1.0 + (u * 12.0).floor(), 0.7) + 0.5 * bump(h, 1.0, 0.3) + 0.15 / h,
-        52 => |h, u| odd(h) * swept(h, 40f32.powf(1.0 - u), 9.0),
-        53 => |h, u| {
-            if h as u32 & 1 == 0 {
-                (0.2 + 0.8 * u) / h
-            } else {
-                (1.0 - 0.9 * u) / h
-            }
-        },
-        54 => |h, u| (PI * h * u * 1.7).cos().abs() * (1.0 / h.sqrt()) * bump(h, 0.0, 24.0),
-        55 => |h, u| 1.0 / h * (0.55 + 0.45 * (TAU * (u + h * 0.17)).sin()),
-        56 => |h, u| {
-            [1.0, 2.0, 3.0, 4.0, 6.0, 8.0]
-                .iter()
-                .enumerate()
-                .map(|(i, &r)| bump(h, r, 0.2) * (0.25 + 0.75 * bump(u * 6.0, i as f32, 1.6)))
-                .sum()
-        },
-        57 => |h, u| odd(h) / (h * h) * (1.0 + h * u),
-        _ => |h, u| struck(h, u, &GONG, 0.3) + stepped(h, u, 18.0, 5800) * 0.7,
-    }
-}
-
 /// Renders one drum hit; `kind` counts keyzones upwards from the lowest.
 fn drum(kind: usize, i: usize, len: usize, noise: &mut Noise, state: &mut [f32; 3]) -> f32 {
     let t = i as f32 / 44_100.0;
@@ -367,11 +158,10 @@ fn drum(kind: usize, i: usize, len: usize, noise: &mut Noise, state: &mut [f32; 
     }
 }
 
-fn store(out: &mut [i16], audio: &[f32]) {
+fn store(out: &mut [i16], audio: &[f32], loudness: f32) {
     let peak = audio.iter().fold(1e-9f32, |p, x| p.max(x.abs()));
     let rms = (audio.iter().map(|x| x * x).sum::<f32>() / audio.len() as f32).sqrt();
-    // Even loudness, without clipping.
-    let gain = (0.22 / rms.max(1e-9)).min(0.95 / peak) * 32_767.0;
+    let gain = (loudness / rms.max(1e-9)).min(0.95 / peak) * 32_767.0;
     for (o, x) in out.iter_mut().zip(audio) {
         *o = (x * gain) as i16;
     }
@@ -379,16 +169,12 @@ fn store(out: &mut [i16], audio: &[f32]) {
 
 /// Fills one periodic region. `origin` is the word where a cycle begins and
 /// `frame` the length over which the spectrum is held constant.
-fn periodic(audio: &mut [f32], origin: usize, frame: usize, z: &Zone, wave: usize) {
-    let (spectrum, inharmonic) = (recipe(wave), INHARMONIC.contains(&wave));
-    let cycles = (frame as f32 / z.period).max(1.0);
-    // Highest partial that stays below Nyquist at the top of the keyzone.
-    let stretch = (f32::from(z.top_key.min(108))
-        - (69.0 + 12.0 * (44_100.0 / z.period / 440.0).log2()))
-        / 12.0;
-    let bins = (frame as f32 * 0.46 / stretch.exp2().clamp(1.0, 3.0)) as usize;
+fn periodic(audio: &mut [f32], origin: usize, frame: usize, period: f32, wave: usize) {
+    let shape = Shape::of(wave);
+    let cycles = (frame as f32 / period).max(1.0);
     let whole = (cycles - cycles.round()).abs() < 0.06;
     let cycles = if whole { cycles.round() } else { cycles };
+    let bins = (frame as f32 * 0.46) as usize;
     let sine: Vec<f32> = (0..frame)
         .map(|i| (TAU * i as f32 / frame as f32).sin())
         .collect();
@@ -400,14 +186,19 @@ fn periodic(audio: &mut [f32], origin: usize, frame: usize, z: &Zone, wave: usiz
         let phase = (at + frame - lead) % frame;
         let n = (frame - phase).min(audio.len() - at);
         let u = ((index as f32 + 0.5) / count.ceil()).min(1.0);
-        for bin in 1..=bins {
-            let h = bin as f32 / cycles;
-            // Frames holding several cycles stay harmonic unless the wave asks
-            // for partials in between.
-            if whole && !inharmonic && bin % cycles as usize != 0 {
-                continue;
+        let partials: Vec<f32> = match shape {
+            Some(shape) => shape.partials(u, cycles, bins).collect(),
+            None => (1..=bins).map(|b| plain(wave, b as f32 / cycles)).collect(),
+        };
+        for (bin, mut a) in (1..).zip(partials) {
+            // Partials between the harmonics are irregular, with the same power.
+            if (bin as f32 / cycles)
+                .fract()
+                .min(1.0 - (bin as f32 / cycles).fract())
+                >= 0.02
+            {
+                a *= 5f32.sqrt() * hash(wave, bin).powi(2);
             }
-            let a = spectrum(h, u);
             if a < 1e-4 {
                 continue;
             }
@@ -426,8 +217,16 @@ fn periodic(audio: &mut [f32], origin: usize, frame: usize, z: &Zone, wave: usiz
     }
 }
 
-/// Panel waves with energy between harmonics.
-const INHARMONIC: [usize; 7] = [4, 5, 8, 9, 10, 11, 58];
+/// The waves without a movement: sawtooth, square and the test sine.
+fn plain(wave: usize, h: f32) -> f32 {
+    let harmonic = h.fract() < 1e-3;
+    match wave {
+        1 if harmonic => 1.0 / h,
+        2 if harmonic && h as u32 & 1 == 1 => 1.0 / h,
+        42 if harmonic && h < 1.5 => 1.0,
+        _ => 0.0,
+    }
+}
 
 /// Converts a 4 MB ROM dump (big-endian words) made from the user's own Fizmo.
 #[must_use]
@@ -526,7 +325,7 @@ impl Recording {
 /// Returns `None` if the image has no recognisable wave directory.
 #[must_use]
 pub fn synthesize(flash: &[u8]) -> Option<Box<[i16]>> {
-    synthesize_with(flash, &BTreeMap::new())
+    build(flash, &BTreeMap::new(), None)
 }
 
 /// Like [`synthesize`], with the user's recordings in place of some waves,
@@ -535,6 +334,20 @@ pub fn synthesize(flash: &[u8]) -> Option<Box<[i16]>> {
 pub fn synthesize_with(
     flash: &[u8],
     recordings: &BTreeMap<usize, Recording>,
+) -> Option<Box<[i16]>> {
+    build(flash, recordings, None)
+}
+
+/// Like [`synthesize`], with the waves of a set of wavetables.
+#[must_use]
+pub fn synthesize_from(flash: &[u8], tables: &Tables) -> Option<Box<[i16]>> {
+    build(flash, &BTreeMap::new(), Some(tables))
+}
+
+fn build(
+    flash: &[u8],
+    recordings: &BTreeMap<usize, Recording>,
+    tables: Option<&Tables>,
 ) -> Option<Box<[i16]>> {
     let waves = directory(flash)?;
     let mut rom = vec![0i16; ROM_WORDS].into_boxed_slice();
@@ -563,11 +376,15 @@ pub fn synthesize_with(
     for (i, job) in jobs.into_iter().enumerate() {
         lots[i % threads].push(job);
     }
+    let waves = &waves;
     std::thread::scope(|s| {
         for lot in lots {
             s.spawn(move || {
                 for (wave, key, z, base, region) in lot {
-                    fill(wave, key, &z, base, region, recordings.get(&wave));
+                    let zones = &waves[wave - 1];
+                    if !tables.is_some_and(|t| t.fill(wave, key, zones, base, region)) {
+                        fill(wave, key, &z, base, region, recordings.get(&wave));
+                    }
                 }
             });
         }
@@ -600,10 +417,16 @@ fn fill(
         let origin = z.loop_start - base.min(z.loop_start);
         match own {
             Some(own) => own.play(&mut audio, origin, frame, z),
-            None => periodic(&mut audio, origin, frame, z, wave),
+            // The firmware plays one to four loops' worth of these.
+            None if tables::is_loop(wave) => {
+                let end = z.end - base;
+                periodic(&mut audio, end, 4 * frame, z.period, wave);
+            }
+            None => periodic(&mut audio, origin, frame, z.period, wave),
         }
     }
-    store(region, &audio);
+    let loudness = Shape::of(wave).filter(|_| own.is_none());
+    store(region, &audio, loudness.map_or(0.22, |s| s.loudness));
 }
 
 #[cfg(test)]
@@ -618,27 +441,19 @@ mod tests {
 
     #[test]
     fn periodic_regions_loop_without_a_step() {
-        let z = Zone {
-            top_key: 80,
-            mode: 2,
-            period: 100.0,
-            start: 0,
-            loop_start: 0,
-            end: 100,
-        };
         let mut audio = vec![0.0; 102];
-        periodic(&mut audio, 0, 100, &z, 1);
+        periodic(&mut audio, 0, 100, 100.0, 1);
         assert!((audio[0] - audio[100]).abs() < 1e-4 && (audio[1] - audio[101]).abs() < 1e-3);
         assert!(audio.iter().any(|x| x.abs() > 0.5));
     }
 
     #[test]
-    fn every_recipe_makes_sound() {
+    fn every_wave_makes_sound() {
         for w in (1..=WAVES).filter(|&w| w != 3) {
-            for u in [0.01, 0.5, 0.99] {
-                let s: f32 = (1..200).map(|b| recipe(w)(b as f32 / 5.0, u)).sum();
-                assert!(s.is_finite() && s > 0.01, "wave {w} at {u}: {s}");
-            }
+            let mut audio = vec![0.0; 600];
+            periodic(&mut audio, 0, 200, 100.0, w);
+            let power = audio.iter().map(|x| x * x).sum::<f32>();
+            assert!(power.is_finite() && power > 1e-3, "wave {w}: {power}");
         }
     }
 

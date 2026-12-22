@@ -10,5 +10,7 @@ pub mod panel;
 pub mod params;
 pub mod periph;
 pub mod settings;
+mod shapes;
+pub mod tables;
 pub mod wav;
 pub mod wave_rom;

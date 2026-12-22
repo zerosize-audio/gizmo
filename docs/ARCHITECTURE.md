@@ -28,7 +28,8 @@ wave ROM.
 | **Level of the mix busses** | Inferred from the ES5506 family |
 | **Boot sector** | Missing from the update; replaced by our own code, below |
 
-No service manual, schematic or wave ROM dump was found.
+No service manual, schematic or wave ROM dump was found; a set of wavetables was, see
+[Wave ROM](#wave-rom-wave_romrs).
 
 ## Compared with a real Fizmo
 
@@ -45,7 +46,8 @@ held; the knob positions are unknown.
 | Resonant peak near 1 kHz, against the bass | +5 dB | **About -19 dB** |
 
 The last line is open. No setting of cutoff and resonance closes the gap, and neither does
-taking out poles 3 and 4 or halving the damping. It needs a recording with known settings.
+taking out poles 3 and 4, halving the damping or the wavetables of the real waves, so the
+cause is the filter and not the wave ROM. It needs a recording with known settings.
 
 `crates/gizmo-core/examples/perform.rs` plays a list of timed notes, buttons, knobs and edits,
 for more comparisons like this.
@@ -113,11 +115,38 @@ an OS update, returns at once.
 ## Wave ROM (`wave_rom.rs`)
 
 The ROM never appeared in an update, but its directory did: 171 key zones in flash at
-`0x18F78`, with address, loop, frame length and pitch. The built-in ROM fills those zones with
-newly generated audio (CC0 1.0), so the firmware finds loops and tuning where it expects
-them. **Factory presets therefore play correctly but do not sound like a Fizmo's.** For that
-the user needs a dump of their own instrument's ROM. Own WAV files can replace any of the
-58 waves.
+`0x18F78`, with address, loop, frame length and pitch. No dump of the ROM is public. Four
+things can fill the zones:
+
+| Source | What it is |
+|---|---|
+| Built-in | Newly generated audio (CC0 1.0). `shapes.rs` gives each wave's broad tone: brightness and loudness along the wave, slope, one resonance, even harmonics, partials between harmonics |
+| Wavetables | A set of tables for the Vital synthesizer that the user downloads (`tables.rs`) |
+| Dump | The ROM of the user's own instrument |
+| WAV files | In place of any single wave |
+
+**With the built-in ROM the factory presets play correctly but only resemble a Fizmo's.**
+Its spectra differ from the wavetables' by 7 dB on average (1 to 18; bells are the worst,
+because their partials are not copied). The first version differed by 18 dB.
+
+### What the wavetables are
+
+The set has 54 of the 58 waves; the sawtooth, the square, the test sine and FIZDRUMS are
+missing and stay generated. Each table is a run of cycles of 2048 samples, 131 in most. How
+they were made is not documented. What shows that they come from the instrument:
+
+- Tables of waves with few frames have as many plateaus as the directory has frames.
+- A cycle holds a whole number of ROM frames, and nothing lies above the frame's Nyquist limit.
+- Seven waves have play mode 5: the firmware keeps the loop's end and moves its start, from
+  one to four loop lengths, at a constant pitch. Cutting the first cycle that way gives
+  the other cycles with a correlation of 0.98 to 0.999.
+
+The first cycle is the last frame: the cut above says so, and in the seven waves whose high
+keys use a part of the frames, that part is the duller one only in this order.
+
+Not known: each wave's level in the ROM (every table has the same peak, and so has every
+rebuilt wave), the frames of high zones that the ROM stores separately, and anything the
+tables' 2048 samples lost.
 
 ## Plugin (`gizmo-plugin`)
 

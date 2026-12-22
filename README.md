@@ -19,10 +19,11 @@ Gizmo checks every block of the file and keeps a copy in its data folder, so new
 
 ## The wave ROM
 
-The Fizmo plays its sounds from a 4 MB sample ROM that never appeared in an update. Gizmo has a newly generated one in its place, in the public domain (CC0 1.0). It is in tune and has all 58 waves, so everything plays, but **the factory presets won't sound like a real Fizmo with it**.
+The Fizmo plays its sounds from a 4 MB sample ROM that never appeared in an update. Gizmo has a newly generated one in its place, in the public domain (CC0 1.0). It is in tune, has all 58 waves and follows the general tone of each original, but **the factory presets only resemble a real Fizmo with it**.
 
 The ROM page is where you change that:
 
+- **CHOOSE TABLES** gets closest without the hardware. It takes a zip of the Fizmo's waves as wavetables for Vital and puts them back where the ROM had them, 54 of the 58. [Nilamox](https://nilamox.com/mancave21/wavetables-and-transwaves-and-geoblend-oh-my/) offers such a set. It isn't part of Gizmo, and its page states no licence. Don't unzip it.
 - **CHOOSE DUMP** loads the ROM of your own instrument, if you have dumped it.
 - **CHOOSE WAV** replaces a single wave. A WAV with cycles of 2048 samples becomes a transwave; anything else is laid out the way the original wave was.
 
