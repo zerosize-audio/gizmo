@@ -136,7 +136,7 @@ fn to_midi<S: SysExMessage>(event: NoteEvent<S>) -> Option<([u8; 3], u8)> {
 
 impl Plugin for Gizmo {
     const NAME: &'static str = "Gizmo";
-    const VENDOR: &'static str = "zerosize-audio";
+    const VENDOR: &'static str = "Zerosize Audio";
     const URL: &'static str = "https://github.com/zerosize-audio/gizmo";
     const EMAIL: &'static str = "";
     const VERSION: &'static str = env!("CARGO_PKG_VERSION");
