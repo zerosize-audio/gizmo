@@ -56,6 +56,10 @@ const LOOPS: [(usize, usize); 7] = [
 /// other waves.
 pub(crate) const QUIETER: [(usize, f32); 2] = [(4, -6.5), (16, -3.0)];
 
+/// The first cycles of CYBORG are too faint in the set, by this much in dB:
+/// recorded notes keep their level while these frames play.
+const FAINT: (usize, [f32; 5]) = (30, [2.0, 6.0, 6.0, 6.0, 6.0]);
+
 /// Whether the firmware plays this wave with a loop of variable length.
 pub(crate) fn is_loop(wave: usize) -> bool {
     LOOPS.iter().any(|(w, _)| *w == wave)
@@ -585,7 +589,12 @@ impl Tables {
                 .take(MAX_ENTRY)
                 .read_to_string(&mut text)
                 .map_err(|e| format!("{name}: {e}"))?;
-            let samples = audio(&text).ok_or_else(|| format!("{name} has no audio"))?;
+            let mut samples = audio(&text).ok_or_else(|| format!("{name} has no audio"))?;
+            if wave == FAINT.0 {
+                for (cycle, db) in samples.chunks_mut(CYCLE).zip(FAINT.1) {
+                    cycle.iter_mut().for_each(|x| *x *= 10f32.powf(db / 20.0));
+                }
+            }
             let mut table = Table::new(samples);
             if let Some((_, db)) = QUIETER.iter().find(|(w, _)| *w == wave) {
                 table.peak *= 10f32.powf(db / 20.0);

@@ -74,6 +74,8 @@ enum Phase {
     Spread,
     /// One pulse per period.
     Aligned,
+    /// Each partial with a sign of its own. The real waves are sums of sines
+    /// with signs too, not with free phases.
     Random,
 }
 
@@ -131,9 +133,6 @@ pub struct Frame {
     /// Octaves by which a voice was sampled higher than in the zone that the
     /// shape describes. Its resonances lie that much lower above the tone.
     pub higher: f32,
-    /// Whether the frame is a burst between silences, which begins and ends at
-    /// zero.
-    pub burst: bool,
 }
 
 /// Loudness in dB and brightness in octaves at one place of the wave.
@@ -237,16 +236,9 @@ impl Shape {
             let mut p = match self.phase {
                 Phase::Spread => ((n * n / 3) & 1) * len / 2,
                 Phase::Aligned => 0,
-                Phase::Random if frame.burst => {
-                    if hash(first, n + 4096) < 0.5 {
-                        len / 2
-                    } else {
-                        0
-                    }
-                }
                 Phase::Random => {
                     let set = if grain.blend { 0 } else { at as usize };
-                    (hash(first + set, n + 4096) * len as f32) as usize % len
+                    usize::from(hash(first + set, n + 4096) < 0.5) * len / 2
                 }
             };
             for x in &mut out {
@@ -414,7 +406,6 @@ mod tests {
             len,
             highest: len * 2 / 5,
             higher: 0.0,
-            burst: false,
         }
     }
 

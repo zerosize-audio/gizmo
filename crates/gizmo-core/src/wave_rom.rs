@@ -267,7 +267,6 @@ fn generate(
         len: frames.len,
         highest,
         higher,
-        burst: tables::is_loop(wave),
     };
     frames.fill(base, audio, |i| {
         let u = (i as f32 + 0.5) / frames.count as f32;
