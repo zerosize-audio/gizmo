@@ -12,7 +12,7 @@ use std::collections::BTreeMap;
 use std::f32::consts::TAU;
 
 use crate::otto48::ROM_WORDS;
-use crate::shapes::Shape;
+use crate::shapes::{Frame, Shape};
 use crate::tables::{self, Tables};
 
 const DIRECTORY: usize = 0x1_8F78;
@@ -23,6 +23,16 @@ const FIRST_RECORD: usize = 0x1_9DD8;
 const GROUPS: usize = 72;
 /// Waves selectable from the panel, numbered from 1.
 pub const WAVES: usize = 58;
+
+/// Where the ROM's waves end, as a part of the rate of their words.
+pub(crate) const ROM_TOP: f32 = 0.5;
+
+/// VOWELS holds a voice sampled at five pitches, one for each zone, so that its
+/// formants stay where they are when the pitch changes. Other waves have the
+/// same frame in all zones, only shorter. Recorded
+/// notes from all five zones fit one outline at these keys.
+pub(crate) const VOICE: usize = 21;
+pub(crate) const VOICE_KEYS: [i32; 5] = [48, 60, 67, 72, 75];
 
 /// One keyzone of a wave.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -201,23 +211,73 @@ impl Frames {
     }
 }
 
+/// The highest harmonic in the frames of each zone, as a part of their length.
+///
+/// The first zone has the wave as it was sampled. Shorter copies for higher keys
+/// went through a filter on the way: recorded notes have harmonics up to a
+/// quarter of the length at full level and nothing above. A second copy of the
+/// same length can only be there because it is duller; let it lose as much as
+/// its range lies higher. Zones that share memory are not copies.
+pub(crate) fn limits(zones: &[Zone]) -> Vec<f32> {
+    let words = |z: &Zone| z.frame().unwrap_or(z.end - z.loop_start);
+    let mut limit = ROM_TOP;
+    let mut before: Option<&Zone> = None;
+    zones
+        .iter()
+        .map(|z| {
+            if let Some(b) = before {
+                if words(z) * 5 < words(b) * 4 {
+                    limit = 0.25;
+                } else if z.loop_start >= b.end || b.loop_start >= z.end {
+                    let up = f32::from(z.top_key.saturating_sub(b.top_key)).min(12.0);
+                    limit *= (-up / 12.0).exp2();
+                }
+            }
+            before = Some(z);
+            limit
+        })
+        .collect()
+}
+
 /// Generates the frames of a wave.
-fn generate(audio: &mut [f32], base: usize, frames: &Frames, period: f32, wave: usize) {
-    let cycles = (frames.len as f32 / period).max(1.0);
+fn generate(
+    audio: &mut [f32],
+    base: usize,
+    frames: &Frames,
+    zones: &[Zone],
+    key: usize,
+    wave: usize,
+) {
+    let cycles = (frames.len as f32 / zones[key].period).max(1.0);
+    // The voice was sampled anew for each zone, so none is a shorter copy.
+    let limit = if wave == VOICE {
+        ROM_TOP
+    } else {
+        limits(zones)[key]
+    };
+    let highest = (frames.len as f32 * limit.min(0.46)) as usize;
     let whole = (cycles - cycles.round()).abs() < 0.06;
     let cycles = if whole { cycles.round() } else { cycles };
+    let higher = match VOICE_KEYS.get(key) {
+        Some(sampled) if wave == VOICE => (sampled - VOICE_KEYS[1]) as f32 / 12.0,
+        _ => 0.0,
+    };
+    let frame = Frame {
+        cycles,
+        len: frames.len,
+        highest,
+        higher,
+    };
     frames.fill(base, audio, |i| {
         let u = (i as f32 + 0.5) / frames.count as f32;
-        Shape::of(wave).map_or_else(
-            || plain(wave, cycles, frames.len),
-            |shape| shape.frame(u, cycles, frames.len),
-        )
+        Shape::of(wave).map_or_else(|| plain(wave, &frame), |shape| shape.frame(u, &frame))
     });
 }
 
 /// The waves without a movement: sawtooth, square and the test sine.
-fn plain(wave: usize, cycles: f32, len: usize) -> Vec<f32> {
-    let highest = (len as f32 * 0.46 / cycles) as usize;
+fn plain(wave: usize, frame: &Frame) -> Vec<f32> {
+    let &Frame { cycles, len, .. } = frame;
+    let highest = (frame.highest as f32 / cycles) as usize;
     let harmonics = match wave {
         1 => (1..=highest).step_by(1),
         2 => (1..=highest).step_by(2),
@@ -432,7 +492,7 @@ fn fill(
                     frames.start = z.end - frames.len;
                     frames.count = 1;
                 }
-                generate(&mut audio, base, &frames, z.period, wave);
+                generate(&mut audio, base, &frames, zones, key, wave);
             }
         }
     }
@@ -458,10 +518,21 @@ mod tests {
         }
     }
 
+    fn zone(len: usize) -> Zone {
+        Zone {
+            top_key: 127,
+            mode: 2,
+            period: 100.0,
+            start: 0,
+            loop_start: 0,
+            end: len,
+        }
+    }
+
     #[test]
     fn periodic_regions_loop_without_a_step() {
         let mut audio = vec![0.0; 102];
-        generate(&mut audio, 0, &frames(100, 1), 100.0, 1);
+        generate(&mut audio, 0, &frames(100, 1), &[zone(100)], 0, 1);
         assert!((audio[0] - audio[100]).abs() < 1e-4 && (audio[1] - audio[101]).abs() < 1e-3);
         assert!(audio.iter().any(|x| x.abs() > 0.5));
     }
@@ -482,7 +553,7 @@ mod tests {
     fn every_wave_makes_sound() {
         for w in (1..=WAVES).filter(|&w| w != 3) {
             let mut audio = vec![0.0; 600];
-            generate(&mut audio, 0, &frames(200, 3), 100.0, w);
+            generate(&mut audio, 0, &frames(200, 3), &[zone(200)], 0, w);
             let power = audio.iter().map(|x| x * x).sum::<f32>();
             assert!(power.is_finite() && power > 1e-6, "wave {w}: {power}");
         }
@@ -514,5 +585,23 @@ mod tests {
             let want = (TAU * h * i as f32 / 200.0).cos();
             assert!((x - want).abs() < 0.01, "{i}: {x} {want}");
         }
+    }
+
+    #[test]
+    fn shorter_and_repeated_zones_are_duller() {
+        let at = |top_key, start, len| Zone {
+            top_key,
+            start,
+            loop_start: start,
+            end: start + len,
+            ..zone(len)
+        };
+        let limits = limits(&[at(60, 0, 400), at(72, 400, 400), at(84, 800, 100)]);
+        assert_eq!(limits[0], ROM_TOP);
+        assert!(limits[1] < limits[0]);
+        assert_eq!(limits[2], 0.25);
+        // Zones on the same words sound the same.
+        let shared = super::limits(&[at(60, 0, 400), at(72, 0, 400)]);
+        assert_eq!(shared[0], shared[1]);
     }
 }

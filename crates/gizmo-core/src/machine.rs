@@ -412,11 +412,11 @@ const EFFECT_COUNTDOWN: usize = 0x7174;
 /// Full scale of the ESP2's 24-bit samples.
 const FULL_SCALE: f32 = 8_388_608.0;
 
-/// Scale from a voice's output to the ESP2's 24-bit words. A voice at full
-/// volume fills 18 bits; the mix busses are 20 bits wide, which leaves room for
-/// several such voices, and sit at the top of the 24-bit word. The alignment is
-/// inferred from the ES5506 family, not measured on a Fizmo.
-pub const BUS_GAIN: f32 = 32.0;
+/// Scale from a voice's output to the ESP2's 24-bit words. Measured by the noise
+/// that the effects' rounding leaves under quiet notes: recorded notes have a
+/// floor that fits 64 to 128 and neither half nor double of that. At this scale
+/// chords of six loud notes still stay below full scale in nearly every preset.
+pub const BUS_GAIN: f32 = 128.0;
 
 impl Machine {
     /// Builds a machine from an unpacked 1 MB flash image and sample memory.
