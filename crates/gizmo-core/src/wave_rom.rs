@@ -27,12 +27,12 @@ pub const WAVES: usize = 58;
 /// Where the ROM's waves end, as a part of the rate of their words.
 pub(crate) const ROM_TOP: f32 = 0.5;
 
-/// VOWELS holds a voice sampled at five pitches, one for each zone, so that its
-/// formants stay where they are when the pitch changes. Other waves have the
-/// same frame in all zones, only shorter. Recorded
-/// notes from all five zones fit one outline at these keys.
+/// VOWELS holds a voice sampled at three pitches, so that its formants stay
+/// where they are when the pitch changes; the upper three zones share one of
+/// them. Other waves have the same frame in all zones, only shorter. Recorded
+/// notes from four of the zones fit one outline at these keys.
 pub(crate) const VOICE: usize = 21;
-pub(crate) const VOICE_KEYS: [i32; 5] = [48, 60, 67, 72, 75];
+pub(crate) const VOICE_KEYS: [i32; 5] = [48, 60, 66, 66, 66];
 
 /// One keyzone of a wave.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -259,7 +259,7 @@ fn generate(
     let whole = (cycles - cycles.round()).abs() < 0.06;
     let cycles = if whole { cycles.round() } else { cycles };
     let higher = match VOICE_KEYS.get(key) {
-        Some(sampled) if wave == VOICE => (sampled - VOICE_KEYS[1]) as f32 / 12.0,
+        Some(sampled) if wave == VOICE => (sampled - VOICE_KEYS[0]) as f32 / 12.0,
         _ => 0.0,
     };
     let frame = Frame {

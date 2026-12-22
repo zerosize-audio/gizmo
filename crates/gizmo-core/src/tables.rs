@@ -281,11 +281,16 @@ impl Outline {
     /// Octaves below the last recorded partial.
     const SPAN: f32 = 1.6;
 
-    /// Of `count` harmonics that lie `comb` partials apart.
+    /// Of the last octaves of `count` harmonics that lie `comb` partials apart.
     fn of(partials: &[[f32; 2]], comb: usize, count: usize) -> Self {
+        Self::spanning(partials, comb, count, Self::SPAN)
+    }
+
+    /// Of the last `span` octaves.
+    fn spanning(partials: &[[f32; 2]], comb: usize, count: usize, span: f32) -> Self {
         let power = |h: usize| partials[h * comb].iter().map(|x| x * x).sum::<f32>();
         let power: Vec<f32> = (0..=count).map(power).collect();
-        let low = (count as f32).log2() - Self::SPAN;
+        let low = (count as f32).log2() - span;
         let level = |i: usize| {
             let at = (low + i as f32 / Self::FINE).exp2();
             let width = (0.045 * at).max(0.8);
@@ -299,7 +304,7 @@ impl Outline {
             }
             10.0 * (sum / all + 1e-14).log10()
         };
-        let points = (Self::SPAN * Self::FINE) as usize + 1;
+        let points = (span * Self::FINE) as usize + 1;
         Self {
             levels: (0..points).map(level).collect(),
             low,
@@ -346,6 +351,9 @@ fn level_off(x: &[f32]) -> Vec<f32> {
     x.iter().enumerate().map(|(i, v)| v - line(i)).collect()
 }
 
+/// What a resonance loses when it moves up by an octave, in dB.
+const FALL: f32 = 4.0;
+
 /// Carries resonances that move from frame to frame on beyond the `count`
 /// recorded harmonics: a frame gets there what its neighbours have lower down,
 /// where the same resonance is still in the recording. Recorded notes in low
@@ -354,8 +362,6 @@ fn follow(frames: &mut [Vec<[f32; 2]>], comb: usize, count: usize) {
     /// Frames to look ahead or back, and how alike they must be.
     const FAR: usize = 6;
     const ALIKE: f32 = 0.25;
-    /// What a peak loses in an octave, in dB.
-    const FALL: f32 = 4.0;
     let outlines: Vec<_> = frames.iter().map(|f| Outline::of(f, comb, count)).collect();
     let moves: Vec<_> = outlines.windows(2).map(|w| w[0].moved(&w[1])).collect();
     let edge = (count as f32).log2() - 0.03;
@@ -389,6 +395,37 @@ fn follow(frames: &mut [Vec<[f32; 2]>], comb: usize, count: usize) {
             let p = &mut partials[h * comb];
             let gain = 10f32.powf(level / 20.0) / p[0].hypot(p[1]).max(1e-9);
             *p = p.map(|x| x * gain);
+        }
+    }
+}
+
+/// Lets the sweep of the first recorded frames go on back through the `missing`
+/// ones before them, which did not play while the set was recorded: the whole
+/// outline of the first one moves up, at the pace that the next ones have.
+fn go_on(frames: &mut [Vec<[f32; 2]>], missing: usize, comb: usize, count: usize) {
+    /// Recorded frames that tell the pace.
+    const NEAR: usize = 24;
+    let next: Vec<_> = frames[missing..]
+        .iter()
+        .take(NEAR)
+        .map(|f| Outline::of(f, comb, count))
+        .collect();
+    let mut moves: Vec<isize> = next.windows(2).map(|w| -w[0].moved(&w[1]).0).collect();
+    moves.sort_unstable();
+    let pace = moves.get(moves.len() / 2).map_or(0.0, |m| *m as f32) / Outline::FINE;
+    if pace <= 0.0 {
+        return;
+    }
+    let first = frames[missing].clone();
+    let harmonics = (first.len() - 1) / comb;
+    let outline = Outline::spanning(&first, comb, harmonics, (harmonics as f32).log2());
+    for (i, partials) in frames[..missing].iter_mut().enumerate() {
+        let up = pace * (missing - i) as f32;
+        for h in 1..=harmonics {
+            let log = (h as f32).log2();
+            let level = outline.at(log - up) - outline.at(log) - FALL * up;
+            let gain = 10f32.powf(level / 20.0);
+            partials[h * comb] = first[h * comb].map(|x| x * gain);
         }
     }
 }
@@ -702,13 +739,15 @@ impl Table {
         if let (Some(new), Some(old)) = (self.keys.get(key), self.keys.get(from))
             && new != old
         {
-            let comb = self.frames * (frames.len as f32 / zones[key].period).round() as usize;
             let ratio = ((new - old) as f32 / 12.0).exp2();
             for p in &mut partials {
-                move_formants(p, comb, ratio);
+                move_formants(p, self.frames, ratio);
             }
         }
         let count = loss.top().min(CYCLE / 2) / self.frames;
+        if count > 8 && !self.falling && frames.count * 20 > played * 21 {
+            go_on(&mut partials, frames.count - played, self.frames, count);
+        }
         if count > 8 && partials[0].len() > count * self.frames + 1 {
             follow(&mut partials, self.frames, count);
         }
@@ -858,5 +897,24 @@ mod tests {
         let peak = centre(10).round() as usize;
         assert!(peak > 78 && frames[10][peak][0] > 0.5 * level(10, peak));
         assert!((frames[10][40][0] - level(10, 40)).abs() < 1e-6);
+    }
+
+    #[test]
+    fn a_sweep_goes_on_before_the_first_recorded_frame() {
+        // A low-pass with a resonance that falls by a quarter tone in each frame.
+        let corner = |frame: usize| 50.0 * (-(frame as f32) / 24.0).exp2();
+        let frame = |f: usize| -> Vec<[f32; 2]> {
+            let level = |h: usize| {
+                let x = h as f32 / corner(f);
+                (1.0 + 9.0 * (-(x.log2() / 0.1).powi(2)).exp()) / (1.0 + x.powi(4))
+            };
+            (0..129).map(|h| [level(h.max(1)), 0.0]).collect()
+        };
+        let mut frames: Vec<_> = (0..20).map(|f| frame(f.max(8))).collect();
+        go_on(&mut frames, 8, 1, 75);
+        let peak = |f: &[[f32; 2]]| (1..129).max_by(|&a, &b| f[a][0].total_cmp(&f[b][0]));
+        let [new, was] = [peak(&frames[0]), peak(&frame(0))].map(Option::unwrap);
+        assert!(new.abs_diff(was) < 5, "{new} {was}");
+        assert_eq!(frames[8], frame(8));
     }
 }
