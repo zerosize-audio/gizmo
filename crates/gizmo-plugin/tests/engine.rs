@@ -298,3 +298,37 @@ fn edits_go_through_while_the_host_is_idle() {
     assert_eq!(rig.shared.waiting(), 0);
     assert_eq!(rig.patch().get(cutoff), 11);
 }
+
+/// The firmware keeps the old effect when presets change faster than it can
+/// load one; stepping through presets has to end with the right one.
+#[test]
+fn stepping_through_presets_ends_with_the_right_effect() {
+    let Some(mut rig) = Rig::new("stepping") else {
+        return;
+    };
+    let mut width = |presets: &[usize]| {
+        for &p in presets {
+            rig.shared.send(Control::Preset(p));
+            rig.play(0.15);
+        }
+        rig.play(3.0);
+        rig.note(0x90, 0);
+        let audio = rig.play(4.0);
+        rig.shared.send(Control::Panic);
+        rig.play(3.0);
+        let energy = |sign: f32| {
+            audio
+                .iter()
+                .map(|[l, r]| (l + sign * r).powi(2))
+                .sum::<f32>()
+        };
+        10.0 * (energy(-1.0) / energy(1.0)).log10()
+    };
+    // The large plate reverb of preset 34 makes it wide.
+    let alone = width(&[33]);
+    let stepped = width(&[59, 56, 33]);
+    assert!(
+        (stepped - alone).abs() < 2.5,
+        "side to mid {stepped} dB against {alone} dB"
+    );
+}

@@ -404,6 +404,10 @@ const MAX_BLOCK: usize = 512;
 
 /// Busses the OTTO48 delivers; the last window word is a flag owned by the ESP2.
 const MIXED: usize = 15;
+/// Set by the firmware while no effect is being loaded.
+const EFFECT_LOADED: usize = 0x7236;
+/// Milliseconds until the firmware loads an effect it had to put off.
+const EFFECT_COUNTDOWN: usize = 0x7174;
 
 /// Full scale of the ESP2's 24-bit samples.
 const FULL_SCALE: f32 = 8_388_608.0;
@@ -531,7 +535,26 @@ impl Machine {
         });
         // Let the display settle and the first preset finish loading.
         self.skip(SAMPLE_RATE as usize / 5);
+        for _ in 0..SAMPLE_RATE / 64 {
+            if self.takes_effects() {
+                break;
+            }
+            self.skip(64);
+        }
         on
+    }
+
+    /// Whether a preset chosen now gets its own effect.
+    ///
+    /// Loading an effect into the ESP2 takes the firmware about 0.4 s. When it
+    /// is done it writes the settings it loaded back over the requested ones,
+    /// so a preset chosen meanwhile plays on through the previous effect.
+    #[must_use]
+    pub fn takes_effects(&self) -> bool {
+        let ram = &self.board.ram;
+        let countdown = u32::from_be_bytes([0, 1, 2, 3].map(|i| ram[EFFECT_COUNTDOWN + i]));
+        // Near its end the countdown would load a half-written request.
+        ram[EFFECT_LOADED] != 0 && (countdown == 0 || countdown > 100)
     }
 
     /// Voices that can be heard. The firmware leaves finished voices running at

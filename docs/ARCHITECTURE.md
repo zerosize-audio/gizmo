@@ -40,17 +40,29 @@ is here. The package renames the patches; these five were matched to factory pre
 
 | In the package | Factory preset | Old low-pass only | First band-pass | Two resonant pairs |
 |---|---|---:|---:|---:|
-| Iceland | 60 CozmicPad | 0.71 | 0.41 | **0.40** |
-| Rotorscope | 57 Organs | 0.60 | 0.43 | **0.41** |
-| Falling Gong | 34 AtomicSplashDown | 0.47 | 0.46 | **0.42** |
-| Solid Motion | 46 NorthHunting Pad | 0.59 | 0.45 | **0.32** |
+| Iceland | 60 CozmicPad | 0.68 | 0.39 | **0.38** |
+| Rotorscope | 57 Organs | 0.55 | 0.37 | **0.36** |
+| Falling Gong | 34 AtomicSplashDown | 0.41 | 0.41 | **0.35** |
+| Solid Motion | 46 NorthHunting Pad | 0.60 | 0.44 | **0.32** |
 | Future Pipes | 56 Jim's Interupt | 0.49 | 0.49 | **0.47** |
-| 25 more notes at other velocities | 46, 56, 57 | 0.51 | 0.44 | **0.40** |
+| 25 more notes at other velocities | 46, 56, 57 | 0.50 | 0.44 | **0.40** |
 
 The figures are distances between the two sounds' spectra as they move over the first 4.6
 seconds, averaged over five keys from C1 to C5; 0 is identical, and unrelated presets are near
 0.7 to 0.9. They use the presets as stored, the damping exactly as the OS writes it, and the
 wavetables of the real waves. Scaling the damping by 0.7 or 1.4 makes them worse.
+
+The stereo width of the same five, as side against middle in dB (median of the five keys, with
+the shipped wave ROM). The second column is what every preset sounded like when it was chosen
+while the first one's effect was still loading (see [ESP2](#esp2-esp2rs-esp2tracers)):
+
+| Preset | Real Fizmo | Effect of preset 1 | Its own effect |
+|---|---:|---:|---:|
+| 60 CozmicPad | -3.8 | -10.4 | **-3.4** |
+| 57 Organs | -9.1 | -4.9 | **-6.5** |
+| 34 AtomicSplashDown | -2.1 | -12.2 | **-3.1** |
+| 46 NorthHunting Pad | -6.2 | -4.4 | **-4.7** |
+| 56 Jim's Interupt | -1.3 | -0.6 | **-1.3** |
 
 There is also the second half of the "various patches" clip on Vintage Synth Explorer (mono,
 64 kbit/s), an arpeggio at tempo 140 with G1, A#1 and C2 held. Its preset and settings are
@@ -128,6 +140,12 @@ interrupts at the end of a frame; the chip carries on at the loop start meanwhil
 192 microinstructions fit into a sample period. Memory at `0xC00000` is the window
 through which the OTTO48's mix arrives; `0x600000` is the 64K-word delay DRAM. Serial port
 0 is the audio input (vocoder presets), port 1 the main output.
+
+Loading an effect takes the OS about 0.4 s. When it is done, it copies the settings it loaded
+back over the requested ones, so a preset chosen in the meantime keeps the previous effect for
+good. `Machine::takes_effects` reads the OS's own flags for this. `Machine::boot` waits for
+them, and the plugin chooses a preset once more if it came too early. A program change from
+the host goes to the OS as it is.
 
 Straight runs of microcode are compiled to batches of simple operations. The interpreter
 stays as the reference: random programs must leave both in the same state.

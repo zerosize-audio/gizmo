@@ -370,6 +370,32 @@ fn an_exported_preset_loads_into_another_machine() {
     assert_eq!(other.value(2, 1, cutoff), 33);
 }
 
+/// A preset gets its own effect program right after the start and whenever
+/// the firmware takes effects, but not while it is still loading one.
+#[test]
+fn a_preset_brings_its_effect_unless_another_is_loading() {
+    let Some(fresh) = booted() else { return };
+    let after = |busy: bool, presets: &[u8]| {
+        let mut m = fresh.clone();
+        for &p in presets {
+            while !busy && !m.takes_effects() {
+                m.skip(64);
+            }
+            m.midi(&[0xC0, p]);
+            m.skip(ms(100));
+        }
+        m.skip(ms(1500));
+        assert!(m.takes_effects());
+        (0..300)
+            .map(|i| m.board.esp.instruction(i))
+            .collect::<Vec<_>>()
+    };
+    let (rotary, plate) = (after(false, &[56]), after(false, &[33]));
+    assert!(rotary != plate, "two different effects");
+    assert!(after(false, &[56, 33]) == plate);
+    assert!(after(true, &[56, 33]) == rotary, "the firmware's own habit");
+}
+
 /// Every effect is taken over by the edited preset, with its last variation
 /// and its own mix, and stays when something else is pressed.
 #[test]

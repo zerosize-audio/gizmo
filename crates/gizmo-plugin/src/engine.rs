@@ -419,6 +419,8 @@ struct Worker {
     known: Option<usize>,
     /// When to publish next.
     due: u64,
+    /// Preset chosen while an effect was loading, to be chosen once more.
+    early: Option<usize>,
     names_stale: bool,
 }
 
@@ -554,6 +556,7 @@ impl Worker {
             shared,
             known: None,
             due: 0,
+            early: None,
             names_stale: true,
         }
     }
@@ -570,13 +573,28 @@ impl Worker {
                 thread::park_timeout(Duration::from_millis(50));
                 continue;
             };
+            if let Some(n) = self.early
+                && m.takes_effects()
+            {
+                self.early = None;
+                if m.preset() == n {
+                    load(m, &mut self.out, n);
+                    self.known = None;
+                }
+            }
             if self.shared.flush.swap(false, AcqRel) {
                 silence(m, self.shared.base_channel.load(Relaxed));
             }
             let (edit, waiting) = {
                 let mut view = self.shared.view();
                 let n = view.pending.len();
-                (view.pending.pop_first(), n)
+                // Choosing the preset again would undo them.
+                let next = if self.early.is_none() {
+                    view.pending.pop_first()
+                } else {
+                    None
+                };
+                (next, n)
             };
             if let Some((t, v)) = edit {
                 if waiting > BULK && !self.out.muted {
@@ -632,6 +650,7 @@ impl Worker {
             view.pending.clear();
         }
         self.machine = Some(m);
+        self.early = None;
         (self.known, self.names_stale) = (None, true);
         s.turned.fetch_or(s.away.load(Relaxed), Relaxed);
         self.publish();
@@ -648,6 +667,8 @@ impl Worker {
         };
         self.out.mute(true);
         silence(m, self.shared.base_channel.load(Relaxed));
+        self.early = None;
+        settle(m, &mut self.out);
         if let Some(patch) = &project.patch {
             load(m, &mut self.out, patch.preset);
         }
@@ -685,6 +706,7 @@ impl Worker {
             Control::Restore => self.restore(),
             Control::Preset(n) => {
                 self.shared.view().pending.clear();
+                self.early = (!m.takes_effects()).then_some(n);
                 load(m, &mut self.out, n);
                 self.known = None;
                 self.publish();
@@ -706,6 +728,7 @@ impl Worker {
                         return self.shared.say("No Fizmo preset in this file");
                     }
                     self.shared.view().pending.clear();
+                    self.early = None;
                     receive(m, &mut self.out, &sysex);
                     self.known = None;
                     self.publish();
@@ -791,7 +814,18 @@ fn load(m: &mut Machine, out: &mut Output, preset: usize) {
     out.advance(m, LOADED);
 }
 
+/// Waits until the instrument can take another effect.
+fn settle(m: &mut Machine, out: &mut Output) {
+    for _ in 0..ms(1500) / CHUNK {
+        if m.takes_effects() {
+            break;
+        }
+        out.advance(m, CHUNK);
+    }
+}
+
 fn receive(m: &mut Machine, out: &mut Output, sysex: &[u8]) {
+    settle(m, out);
     m.midi(sysex);
     // 14.2 samples a byte on the wire.
     out.advance(m, sysex.len() * 15 + ms(300));
