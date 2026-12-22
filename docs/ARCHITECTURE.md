@@ -120,14 +120,33 @@ things can fill the zones:
 
 | Source | What it is |
 |---|---|
-| Built-in | Newly generated audio (CC0 1.0). `shapes.rs` gives each wave's broad tone: brightness and loudness along the wave, slope, one resonance, even harmonics, partials between harmonics |
+| Built-in | Newly generated audio (CC0 1.0). `shapes.rs` holds a small patch per wave for one additive generator: brightness, loudness and resonance along the frames, irregular partials that jump or blend, rhythm, chirps within a frame |
 | Wavetables | A set of tables for the Vital synthesizer that the user downloads (`tables.rs`) |
 | Dump | The ROM of the user's own instrument |
 | WAV files | In place of any single wave |
 
-**With the built-in ROM the factory presets play correctly but only resemble a Fizmo's.**
-Its spectra differ from the wavetables' by 7 dB on average (1 to 18; bells are the worst,
-because their partials are not copied). The first version differed by 18 dB.
+**With the built-in ROM the factory presets play correctly and resemble a Fizmo's, but are
+not the same.**
+
+### How close the built-in ROM is
+
+An average difference of spectra in dB says little: it rated a wave of percussive chirps as
+good when the generated one was a steady hum. So the measure is character, against the
+wavetables below. Each wave is played as the chip loops it while the modulation runs through
+its frames, and described by tone colour, course of brightness and loudness, partials (which
+stand out, harmonic or not), roughness, motion, and the picture over time. Distances are
+relative to two different real waves: 0 is the same, 1 is unrelated. "Recognised" means that
+the generated wave is nearer to its original than to any other.
+
+| | Waves, distance | Recognised | Factory presets, distance | Recognised |
+|---|---|---|---|---|
+| First version | 0.93 | 6 of 54 | 0.62 | 43 of 64 |
+| Matched in dB | 0.59 | 27 of 54 | 0.36 | 63 of 64 |
+| Matched in character | 0.35 | 54 of 54 | 0.28 | 63 of 64 |
+
+The columns for waves are at a pitch, speed and direction that the search for the patches did
+not use. The presets went through the whole emulator. Least alike are REZ LOOPS-2 and REZ POP
+ATAKS (the same frames), TUBULAR-X, MIRROR-X and SPARKLERS. No listening test was made.
 
 ### What the wavetables are
 

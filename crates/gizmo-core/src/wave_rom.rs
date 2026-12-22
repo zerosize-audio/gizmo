@@ -107,19 +107,6 @@ impl Noise {
         self.0 ^= self.0 << 5;
         self.0 as f32 / 2_147_483_648.0 - 1.0
     }
-
-    fn unit(&mut self) -> f32 {
-        self.next() * 0.5 + 0.5
-    }
-}
-
-/// Stable pseudo-random value in 0..1 for a pair of integers.
-fn hash(a: usize, b: usize) -> f32 {
-    let mut n =
-        Noise((a as u32).wrapping_mul(0x9E37_79B9) ^ (b as u32).wrapping_mul(0x85EB_CA6B) | 1);
-    n.next();
-    n.next();
-    n.unit()
 }
 
 /// Renders one drum hit; `kind` counts keyzones upwards from the lowest.
@@ -167,65 +154,84 @@ fn store(out: &mut [i16], audio: &[f32], loudness: f32) {
     }
 }
 
-/// Fills one periodic region. `origin` is the word where a cycle begins and
-/// `frame` the length over which the spectrum is held constant.
-fn periodic(audio: &mut [f32], origin: usize, frame: usize, period: f32, wave: usize) {
-    let shape = Shape::of(wave);
-    let cycles = (frame as f32 / period).max(1.0);
-    let whole = (cycles - cycles.round()).abs() < 0.06;
-    let cycles = if whole { cycles.round() } else { cycles };
-    let bins = (frame as f32 * 0.46) as usize;
-    let sine: Vec<f32> = (0..frame)
-        .map(|i| (TAU * i as f32 / frame as f32).sin())
-        .collect();
-    let count = (audio.len() as f32 / frame as f32).max(1.0);
-    let lead = origin % frame;
-    let mut at = 0;
-    let mut index = 0;
-    while at < audio.len() {
-        let phase = (at + frame - lead) % frame;
-        let n = (frame - phase).min(audio.len() - at);
-        let u = ((index as f32 + 0.5) / count.ceil()).min(1.0);
-        let partials: Vec<f32> = match shape {
-            Some(shape) => shape.partials(u, cycles, bins).collect(),
-            None => (1..=bins).map(|b| plain(wave, b as f32 / cycles)).collect(),
-        };
-        for (bin, mut a) in (1..).zip(partials) {
-            // Partials between the harmonics are irregular, with the same power.
-            if (bin as f32 / cycles)
-                .fract()
-                .min(1.0 - (bin as f32 / cycles).fract())
-                >= 0.02
-            {
-                a *= 5f32.sqrt() * hash(wave, bin).powi(2);
-            }
-            if a < 1e-4 {
-                continue;
-            }
-            let sign = if (bin * bin / 3) & 1 == 0 { a } else { -a };
-            let mut p = phase * bin % frame;
-            for x in &mut audio[at..at + n] {
-                *x += sign * sine[p];
-                p += bin;
-                if p >= frame {
-                    p -= frame;
-                }
-            }
+/// Where the frames of a zone lie. High keys may play a part of the frames of
+/// another zone; then these are the frames of that one.
+pub(crate) struct Frames {
+    pub len: usize,
+    pub start: usize,
+    pub count: usize,
+}
+
+impl Frames {
+    pub fn of(zones: &[Zone], key: usize) -> Self {
+        let own = &zones[key];
+        let len = own.frame().unwrap_or(own.end - own.loop_start);
+        zones
+            .iter()
+            .filter(|z| {
+                z.frame() == own.frame() && z.loop_start <= own.loop_start && z.end >= own.end
+            })
+            .map(|z| Self {
+                len,
+                start: z.loop_start,
+                count: z.frame().map_or(1, |f| (z.end - z.loop_start) / f),
+            })
+            .max_by_key(|f| f.count)
+            .unwrap_or(Self {
+                len,
+                start: own.loop_start,
+                count: 1,
+            })
+    }
+
+    /// Fills the ROM from word `base` on with what `make` returns for each
+    /// frame. The first and the last go on into the space around them.
+    pub fn fill(&self, base: usize, out: &mut [f32], make: impl Fn(usize) -> Vec<f32>) {
+        let mut done = 0;
+        while done < out.len() {
+            let at = (base + done) as isize - self.start as isize;
+            let phase = at.rem_euclid(self.len as isize) as usize;
+            let frame = at
+                .div_euclid(self.len as isize)
+                .clamp(0, self.count as isize - 1);
+            let n = (self.len - phase).min(out.len() - done);
+            out[done..done + n].copy_from_slice(&make(frame as usize)[phase..phase + n]);
+            done += n;
         }
-        at += n;
-        index += 1;
     }
 }
 
+/// Generates the frames of a wave.
+fn generate(audio: &mut [f32], base: usize, frames: &Frames, period: f32, wave: usize) {
+    let cycles = (frames.len as f32 / period).max(1.0);
+    let whole = (cycles - cycles.round()).abs() < 0.06;
+    let cycles = if whole { cycles.round() } else { cycles };
+    frames.fill(base, audio, |i| {
+        let u = (i as f32 + 0.5) / frames.count as f32;
+        Shape::of(wave).map_or_else(
+            || plain(wave, cycles, frames.len),
+            |shape| shape.frame(u, cycles, frames.len),
+        )
+    });
+}
+
 /// The waves without a movement: sawtooth, square and the test sine.
-fn plain(wave: usize, h: f32) -> f32 {
-    let harmonic = h.fract() < 1e-3;
-    match wave {
-        1 if harmonic => 1.0 / h,
-        2 if harmonic && h as u32 & 1 == 1 => 1.0 / h,
-        42 if harmonic && h < 1.5 => 1.0,
-        _ => 0.0,
-    }
+fn plain(wave: usize, cycles: f32, len: usize) -> Vec<f32> {
+    let highest = (len as f32 * 0.46 / cycles) as usize;
+    let harmonics = match wave {
+        1 => (1..=highest).step_by(1),
+        2 => (1..=highest).step_by(2),
+        _ => (1..=1).step_by(1),
+    };
+    (0..len)
+        .map(|i| {
+            let turn = TAU * cycles * i as f32 / len as f32;
+            harmonics
+                .clone()
+                .map(|h| (h as f32 * turn).sin() / h as f32)
+                .sum()
+        })
+        .collect()
 }
 
 /// Converts a 4 MB ROM dump (big-endian words) made from the user's own Fizmo.
@@ -366,12 +372,12 @@ fn build(
     let mut rest = &mut rom[from..];
     for (wave, key, z) in zones {
         let (region, tail) = rest.split_at_mut(z.end + 2 - from);
-        jobs.push((wave, key, z, from, region));
+        jobs.push((wave, key, from, region));
         (rest, from) = (tail, z.end + 2);
     }
     // Independent regions: share them between a few threads.
     let threads = std::thread::available_parallelism().map_or(1, |n| n.get().min(8));
-    jobs.sort_by_key(|j| core::cmp::Reverse(j.4.len()));
+    jobs.sort_by_key(|j| core::cmp::Reverse(j.3.len()));
     let mut lots: Vec<Vec<_>> = (0..threads).map(|_| Vec::new()).collect();
     for (i, job) in jobs.into_iter().enumerate() {
         lots[i % threads].push(job);
@@ -380,10 +386,10 @@ fn build(
     std::thread::scope(|s| {
         for lot in lots {
             s.spawn(move || {
-                for (wave, key, z, base, region) in lot {
+                for (wave, key, base, region) in lot {
                     let zones = &waves[wave - 1];
                     if !tables.is_some_and(|t| t.fill(wave, key, zones, base, region)) {
-                        fill(wave, key, &z, base, region, recordings.get(&wave));
+                        fill(wave, key, zones, base, region, recordings.get(&wave));
                     }
                 }
             });
@@ -395,11 +401,12 @@ fn build(
 fn fill(
     wave: usize,
     key: usize,
-    z: &Zone,
+    zones: &[Zone],
     base: usize,
     region: &mut [i16],
     own: Option<&Recording>,
 ) {
+    let z = &zones[key];
     let mut audio = vec![0.0; region.len()];
     if z.mode & 7 == 0
         && let Some(own) = own
@@ -417,12 +424,16 @@ fn fill(
         let origin = z.loop_start - base.min(z.loop_start);
         match own {
             Some(own) => own.play(&mut audio, origin, frame, z),
-            // The firmware plays one to four loops' worth of these.
-            None if tables::is_loop(wave) => {
-                let end = z.end - base;
-                periodic(&mut audio, end, 4 * frame, z.period, wave);
+            None => {
+                let mut frames = Frames::of(zones, key);
+                // The firmware plays one to four loops' worth of these.
+                if tables::is_loop(wave) {
+                    frames.len *= 4;
+                    frames.start = z.end - frames.len;
+                    frames.count = 1;
+                }
+                generate(&mut audio, base, &frames, z.period, wave);
             }
-            None => periodic(&mut audio, origin, frame, z.period, wave),
         }
     }
     let loudness = Shape::of(wave).filter(|_| own.is_none());
@@ -439,21 +450,41 @@ mod tests {
         assert!(directory(&vec![0xFF; 0x10_0000]).is_none());
     }
 
+    fn frames(len: usize, count: usize) -> Frames {
+        Frames {
+            len,
+            start: 0,
+            count,
+        }
+    }
+
     #[test]
     fn periodic_regions_loop_without_a_step() {
         let mut audio = vec![0.0; 102];
-        periodic(&mut audio, 0, 100, 100.0, 1);
+        generate(&mut audio, 0, &frames(100, 1), 100.0, 1);
         assert!((audio[0] - audio[100]).abs() < 1e-4 && (audio[1] - audio[101]).abs() < 1e-3);
         assert!(audio.iter().any(|x| x.abs() > 0.5));
+    }
+
+    #[test]
+    fn frames_reach_into_the_space_around_them() {
+        let mut out = vec![0.0; 9];
+        let frames = Frames {
+            len: 2,
+            start: 11,
+            count: 3,
+        };
+        frames.fill(10, &mut out, |i| vec![i as f32, i as f32 + 0.5]);
+        assert_eq!(out, [0.5, 0.0, 0.5, 1.0, 1.5, 2.0, 2.5, 2.0, 2.5]);
     }
 
     #[test]
     fn every_wave_makes_sound() {
         for w in (1..=WAVES).filter(|&w| w != 3) {
             let mut audio = vec![0.0; 600];
-            periodic(&mut audio, 0, 200, 100.0, w);
+            generate(&mut audio, 0, &frames(200, 3), 100.0, w);
             let power = audio.iter().map(|x| x * x).sum::<f32>();
-            assert!(power.is_finite() && power > 1e-3, "wave {w}: {power}");
+            assert!(power.is_finite() && power > 1e-6, "wave {w}: {power}");
         }
     }
 

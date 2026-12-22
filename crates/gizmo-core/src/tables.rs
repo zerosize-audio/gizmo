@@ -16,7 +16,7 @@ use std::f32::consts::TAU;
 use std::io::{Cursor, Read};
 
 use crate::params::WAVES;
-use crate::wave_rom::Zone;
+use crate::wave_rom::{Frames, Zone};
 
 const CYCLE: usize = 2048;
 /// More than the longest table of a wave takes as text.
@@ -296,31 +296,16 @@ impl Table {
         base: usize,
         region: &mut [i16],
     ) {
-        let own = &zones[key];
-        let frame = own.frame().unwrap_or(own.end - own.loop_start);
-        let count = |z: &Zone| z.frame().map_or(1, |f| (z.end - z.loop_start) / f);
-        // High keys may play a part of the frames of another zone.
-        let z = zones
-            .iter()
-            .filter(|z| {
-                z.frame() == own.frame() && z.loop_start <= own.loop_start && z.end >= own.end
-            })
-            .max_by_key(|z| count(z))
-            .unwrap_or(own);
-        let n = count(z);
-        let step = frames_per_cycle(wave, frame, own.period);
-        let mut done = 0;
-        while done < region.len() {
-            let at = (base + done) as isize - z.loop_start as isize;
-            let phase = at.rem_euclid(frame as isize) as usize;
-            let i = at.div_euclid(frame as isize).clamp(0, n as isize - 1) as usize;
-            let row = self.row(i, n, key, zones.iter().map(count).max().unwrap_or(1));
-            let samples = period(&harmonics(self.cycle(row)), step, frame);
-            let len = (frame - phase).min(region.len() - done);
-            for (o, x) in region[done..done + len].iter_mut().zip(&samples[phase..]) {
-                *o = (x * self.gain).clamp(-32_768.0, 32_767.0) as i16;
-            }
-            done += len;
+        let frames = Frames::of(zones, key);
+        let most = (0..zones.len()).map(|k| Frames::of(zones, k).count).max();
+        let step = frames_per_cycle(wave, frames.len, zones[key].period);
+        let mut audio = vec![0.0; region.len()];
+        frames.fill(base, &mut audio, |i| {
+            let row = self.row(i, frames.count, key, most.unwrap_or(1));
+            period(&harmonics(self.cycle(row)), step, frames.len)
+        });
+        for (o, x) in region.iter_mut().zip(audio) {
+            *o = (x * self.gain) as i16;
         }
     }
 
