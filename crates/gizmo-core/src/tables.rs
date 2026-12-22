@@ -56,6 +56,11 @@ const LOOPS: [(usize, usize); 7] = [
 /// other waves.
 pub(crate) const QUIETER: [(usize, f32); 2] = [(4, -6.5), (16, -3.0)];
 
+/// Moving the formants down to the lowest zone of VOWELS makes a few frames
+/// stand out. Recorded notes have the zone this much louder, in dB, than those
+/// frames would leave it.
+const LOW_VOICE: f32 = 3.0;
+
 /// The first cycles of CYBORG are too faint in the set, by this much in dB:
 /// recorded notes keep their level while these frames play.
 const FAINT: (usize, [f32; 5]) = (30, [2.0, 6.0, 6.0, 6.0, 6.0]);
@@ -759,9 +764,23 @@ impl Table {
         frames.fill(base, &mut audio, |i| {
             period(&partials[i], self.frames, frames.len)
         });
-        let gain = self.peak / audio.iter().fold(1e-9f32, |p, x| p.max(x.abs()));
+        let top = |a: &[f32]| a.iter().fold(1e-9f32, |p, x| p.max(x.abs()));
+        let mut gain = self.peak / top(&audio);
+        if key == 0 && !self.keys.is_empty() {
+            gain *= 10f32.powf(LOW_VOICE / 20.0);
+        }
+        let limit = |audio: &mut [f32]| {
+            for frame in audio.chunks_mut(frames.len) {
+                let gain = gain.min(self.peak / top(frame));
+                frame.iter_mut().for_each(|x| *x *= gain);
+            }
+        };
+        let lead = (frames.start as isize - base as isize).rem_euclid(frames.len as isize);
+        let (before, rest) = audio.split_at_mut((lead as usize).min(region.len()));
+        limit(before);
+        limit(rest);
         for (o, x) in region.iter_mut().zip(audio) {
-            *o = (x * gain) as i16;
+            *o = x as i16;
         }
     }
 
