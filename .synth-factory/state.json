@@ -49,8 +49,8 @@
   "metrics": {
     "boot_ms": 75,
     "realtime_x": 9.9,
-    "sculta_watertight": false,
-    "test_count": 63,
+    "sculta_watertight": true,
+    "test_count": 64,
     "clean_repo_ok": true
   },
   "phases": {
@@ -75,8 +75,8 @@
       "updated_at": "2026-12-22T02:20:00+00:00"
     },
     "4": {
-      "status": "in_progress",
-      "notes": "Model, blueprint, GLB and OpenGL 3.2 core backdrop done, every solid closed by our own check; strict Sculta evaluation not run, Sculta was not available",
+      "status": "done",
+      "notes": "Model written in Sculta from photographs, 15 parts WT=ok NM=0 B=0 in strict evaluation, renders inspected; blueprint, GLB and OpenGL 3.2 core backdrop done",
       "updated_at": "2026-12-22T07:45:00+00:00"
     },
     "5": {
@@ -91,7 +91,7 @@
     },
     "7": {
       "status": "in_progress",
-      "notes": "verify_gate.sh passes on Linux and all pages were inspected; 10x, Sculta, macOS signing and install, and a real DAW are open",
+      "notes": "verify_gate.sh passes on Linux and all pages were inspected; 10x, macOS signing and install, and a real DAW are open",
       "updated_at": "2026-12-22T02:20:00+00:00"
     }
   },

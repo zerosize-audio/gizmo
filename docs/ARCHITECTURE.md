@@ -119,15 +119,18 @@ CPU should pass it, which has not been measured.
 
 ## 3D background
 
-`cargo xtask cad` builds the case from the published dimensions (1029 x 343 x 127 mm; the
-model is 347 deep) and checks that each of its 145 solids is closed. It writes
-`cad/gizmo.sculta`, a blueprint and the GLB the plugin embeds. Sculta itself was not
-available, so the `.sculta` file has not been evaluated. The positions of controls are
-approximate.
+`cad/gizmo.sculta` is the model, written for [Sculta](https://github.com/wrong-nebula/sculta).
+`cargo xtask cad` evaluates it strictly and writes the GLB the plugin embeds and a blueprint;
+it needs `sculta` on the path (`cargo install --locked --path crates/sculta-cli` in a checkout).
+All 15 parts are watertight (`WT=ok NM=0 B=0`). The overall size, 1029 x 343 x 127 mm, and the
+counts of keys, knobs and buttons are published; the positions of controls and connectors were
+measured in photographs, to a few millimetres. The panel's slope and the thickness of the case
+are estimates.
 
 `bg3d.rs` draws it with OpenGL 3.2 core, after Bluebox's renderer: the solids fill the depth
 buffer in the skin's ground colour, then come sharp edges and the outlines of round parts,
-which the vertex shader picks. A drafting floor, brackets around the part a page is about
+which the vertex shader picks. Where lines overlap the strongest counts, so that small
+controls stay darker than the text. A drafting floor, brackets around the part a page is about
 and, on FILTER, a section that follows the cutoff complete it. It is one `Backdrop` layer of
 `zerosize-ui` and takes all its colours from the skin. The scene has a multisampled buffer
 of its own at one pixel per point and is copied behind the page. The OpenGL objects are

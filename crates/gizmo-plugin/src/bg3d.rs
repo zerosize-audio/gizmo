@@ -52,34 +52,36 @@ impl BgView {
     }
 
     pub const HOME: Self = Self::new(-24.0, 34.0, 1.75, [0.0, 0.03, 0.0]);
-    /// The left half of the panel.
-    pub const WAVE: Self = Self::new(-32.0, 40.0, 0.80, [-0.18, 0.10, -0.06])
-        .around([-0.112, 0.114, -0.090], [0.43, 0.036, 0.080]);
-    /// The right half of the panel.
-    pub const FILTER: Self = Self::new(28.0, 42.0, 0.80, [0.24, 0.10, -0.06])
-        .around([0.296, 0.114, -0.090], [0.43, 0.036, 0.080]);
-    /// The six buttons at the top right.
-    pub const ENVELOPE: Self = Self::new(18.0, 26.0, 0.75, [0.36, 0.10, -0.04])
-        .around([0.375, 0.119, -0.136], [0.21, 0.022, 0.030]);
-    /// The wheels.
-    pub const MODULATION: Self = Self::new(-40.0, 32.0, 0.62, [-0.42, 0.07, 0.06])
-        .around([-0.444, 0.080, 0.060], [0.075, 0.040, 0.080]);
+    // The brackets repeat positions of `cad/gizmo.sculta`, in metres and with
+    // Y up. A test checks that each holds controls.
+    /// Pitch and wave.
+    pub const WAVE: Self = Self::new(-32.0, 40.0, 0.62, [-0.02, 0.10, -0.06])
+        .around([-0.0067, 0.1137, -0.1070], [0.0523, 0.0297, 0.0607]);
+    /// Cutoff, resonance and their modulation.
+    pub const FILTER: Self = Self::new(28.0, 42.0, 0.62, [0.08, 0.10, -0.05])
+        .around([0.0851, 0.1121, -0.0908], [0.0996, 0.0275, 0.0275]);
+    /// Attack to release and the buttons beside them.
+    pub const ENVELOPE: Self = Self::new(16.0, 28.0, 0.62, [0.11, 0.10, -0.08])
+        .around([0.1143, 0.1153, -0.1272], [0.1210, 0.0275, 0.0277]);
+    /// Speed and shape of the LFO.
+    pub const MODULATION: Self = Self::new(-36.0, 32.0, 0.62, [0.18, 0.10, -0.06])
+        .around([0.1890, 0.1122, -0.0905], [0.0629, 0.0276, 0.0259]);
     /// The five FIZMO knobs.
-    pub const MIX: Self = Self::new(8.0, 30.0, 0.80, [0.0, 0.08, 0.02])
-        .around([0.0, 0.100, -0.010], [0.38, 0.036, 0.050]);
-    /// The display.
-    pub const EFFECTS: Self = Self::new(0.0, 48.0, 0.72, [0.0, 0.11, -0.08])
-        .around([0.0, 0.120, -0.133], [0.12, 0.022, 0.046]);
+    pub const MIX: Self = Self::new(8.0, 30.0, 0.72, [0.09, 0.09, -0.02])
+        .around([0.0900, 0.1097, -0.0615], [0.2392, 0.0254, 0.0213]);
+    /// Selection, variation and mix of the effects.
+    pub const EFFECTS: Self = Self::new(-10.0, 48.0, 0.60, [-0.09, 0.10, -0.06])
+        .around([-0.0923, 0.1115, -0.0826], [0.0650, 0.0263, 0.0211]);
     /// The keyboard.
     pub const ARP: Self = Self::new(20.0, 22.0, 0.90, [0.10, 0.06, 0.10])
-        .around([0.049, 0.070, 0.095], [0.87, 0.040, 0.160]);
-    /// The sockets at the back.
-    pub const ANALYZER: Self = Self::new(205.0, 26.0, 1.45, [0.0, 0.05, 0.0])
-        .around([-0.154, 0.062, -0.174], [0.39, 0.036, 0.022]);
+        .around([0.040, 0.068, 0.0905], [0.86, 0.040, 0.148]);
+    /// The connectors at the back.
+    pub const ANALYZER: Self = Self::new(205.0, 22.0, 0.95, [0.10, 0.04, -0.05])
+        .around([0.1090, 0.0193, -0.1665], [0.2680, 0.0274, 0.0190]);
     pub const ROM: Self = Self::new(0.0, 76.0, 1.70, [0.0, 0.05, 0.0]);
-    /// The mains inlet.
-    pub const SETUP: Self = Self::new(158.0, 20.0, 1.10, [0.18, 0.06, -0.10])
-        .around([0.390, 0.062, -0.174], [0.068, 0.046, 0.022]);
+    /// Power switch and inlet.
+    pub const SETUP: Self = Self::new(158.0, 18.0, 0.62, [0.20, 0.04, -0.12])
+        .around([0.225, 0.022, -0.166], [0.032, 0.026, 0.022]);
 
     fn towards(self, to: Self, k: f32) -> Self {
         let mix = |a: f32, b: f32| {
@@ -117,7 +119,7 @@ enum Part {
 impl Part {
     fn named(name: &str) -> Self {
         match name {
-            "base" | "cheeks" | "panel" | "fizmo_panel" => Self::Case,
+            "body" | "base" | "cheeks" | "panel" | "fizmo_panel" => Self::Case,
             "fizmo_knobs" | "knobs" | "buttons" | "wheels" => Self::Controls,
             "display" => Self::Display,
             _ => Self::Detail,
@@ -156,39 +158,67 @@ fn unit(a: V) -> V {
 }
 
 impl Model {
-    /// Reads positions and triangles of a binary glTF file as this crate's
-    /// generator writes it: one buffer, float positions, 32-bit indices.
+    /// Reads the binary glTF file that Sculta writes: one buffer, a mesh of
+    /// one primitive for each part, nodes without transforms. Flat shading
+    /// splits its vertices, so equal positions are joined again.
     fn read(glb: &[u8]) -> Option<Self> {
         let word = |at: usize| Some(u32::from_le_bytes(*glb.get(at..)?.first_chunk()?) as usize);
         let len = word(12)?;
         let json: serde_json::Value = serde_json::from_slice(glb.get(20..20 + len)?).ok()?;
         let bin = glb.get(28 + len..)?;
         let number = |v: &serde_json::Value| v.as_u64().map(|n| n as usize);
-        let bytes = |accessor: usize| {
-            let view = number(&json["accessors"][accessor]["bufferView"])?;
-            let view = &json["bufferViews"][view];
-            let at = number(&view["byteOffset"])?;
-            Some(
-                bin.get(at..at + number(&view["byteLength"])?)?
-                    .as_chunks::<4>()
-                    .0,
-            )
+        // Type of the numbers and their bytes.
+        let read = |accessor: &serde_json::Value| {
+            let accessor = &json["accessors"][number(accessor)?];
+            let view = &json["bufferViews"][number(&accessor["bufferView"])?];
+            let at = number(&view["byteOffset"]).unwrap_or(0);
+            let bytes = bin.get(at..at + number(&view["byteLength"])?)?;
+            Some((number(&accessor["componentType"])?, bytes))
         };
         let (mut points, mut faces, mut edges) = (vec![], vec![], vec![]);
         for mesh in json["meshes"].as_array()? {
             let part = Part::named(mesh["name"].as_str()?);
             let p = &mesh["primitives"][0];
-            let first = points.len() as u32;
-            let coords: Vec<f32> = bytes(number(&p["attributes"]["POSITION"])?)?
+            let (5126, coords) = read(&p["attributes"]["POSITION"])? else {
+                return None;
+            };
+            let coords: Vec<f32> = coords
+                .as_chunks::<4>()
+                .0
                 .iter()
                 .map(|b| f32::from_le_bytes(*b))
                 .collect();
-            points.extend_from_slice(coords.as_chunks::<3>().0);
-            let own: Vec<u32> = bytes(number(&p["indices"])?)?
+            let mut known: HashMap<[i32; 3], u32> = HashMap::new();
+            let joined: Vec<u32> = coords
+                .as_chunks::<3>()
+                .0
                 .iter()
-                .map(|b| u32::from_le_bytes(*b) + first)
+                .map(|&p| {
+                    // To a hundredth of a millimetre.
+                    *known
+                        .entry(p.map(|x| (x * 1e5).round() as i32))
+                        .or_insert_with(|| {
+                            points.push(p);
+                            points.len() as u32 - 1
+                        })
+                })
                 .collect();
-            faces.extend(own.as_chunks::<3>().0.iter().map(|&f| (part, f)));
+            let indices: Vec<usize> = match read(&p["indices"])? {
+                (5123, b) => {
+                    let b = b.as_chunks::<2>().0.iter();
+                    b.map(|b| u16::from_le_bytes(*b).into()).collect()
+                }
+                (5125, b) => {
+                    let b = b.as_chunks::<4>().0.iter();
+                    b.map(|b| u32::from_le_bytes(*b) as usize).collect()
+                }
+                _ => return None,
+            };
+            // Buffers are padded to four bytes, which can add one index.
+            for f in indices.as_chunks::<3>().0 {
+                let [a, b, c] = f.map(|i| joined.get(i).copied());
+                faces.push((part, [a?, b?, c?]));
+            }
         }
         let normal = |f: [u32; 3]| {
             let [a, b, c] = f.map(|i| points[i as usize]);
@@ -722,15 +752,29 @@ impl Scene {
             gl.disable(glow::PROGRAM_POINT_SIZE);
             self.draw(gl, glow::LINES, g.floor, floor(0.10));
 
-            // A hint of the case behind what hides it.
-            gl.depth_func(glow::GREATER);
-            self.draw(gl, glow::LINES, g.case, line(0.03));
-
             gl.depth_func(glow::LEQUAL);
             self.draw(gl, glow::TRIANGLES, g.display, Pen::new(accent, 0.10));
-            self.draw(gl, glow::LINES, g.case, line(0.20));
-            self.draw(gl, glow::LINES, g.controls, line(0.24));
-            self.draw(gl, glow::LINES, g.detail, line(0.13));
+
+            // Of lines on top of each other the strongest counts. Added up,
+            // small controls would become as bright as the text.
+            let mixed = |alpha: f32| {
+                let color = [0, 1, 2].map(|k| ground[k] + (ink[k] - ground[k]) * alpha);
+                Pen::new(color, 1.0)
+            };
+            let light = |c: V| c.iter().sum::<f32>();
+            gl.blend_equation(if light(ink) > light(ground) {
+                glow::MAX
+            } else {
+                glow::MIN
+            });
+            // A hint of the case behind what hides it.
+            gl.depth_func(glow::GREATER);
+            self.draw(gl, glow::LINES, g.case, mixed(0.03));
+            gl.depth_func(glow::LEQUAL);
+            self.draw(gl, glow::LINES, g.case, mixed(0.20));
+            self.draw(gl, glow::LINES, g.controls, mixed(0.24));
+            self.draw(gl, glow::LINES, g.detail, mixed(0.13));
+            gl.blend_equation(glow::FUNC_ADD);
 
             let cut = Pen {
                 scale: [1.0, 0.17, 0.40],
@@ -1023,6 +1067,39 @@ mod tests {
         });
         for (s, want) in size.into_iter().zip([1.029, 0.127, 0.343]) {
             assert!((s - want).abs() < 0.006, "{size:?}");
+        }
+    }
+
+    #[test]
+    fn the_brackets_hold_controls() {
+        let glb = Model::read(MODEL).expect("closed model");
+        for view in [
+            BgView::WAVE,
+            BgView::FILTER,
+            BgView::ENVELOPE,
+            BgView::MODULATION,
+            BgView::MIX,
+            BgView::EFFECTS,
+            BgView::ARP,
+            BgView::ANALYZER,
+            BgView::SETUP,
+        ] {
+            let (center, size, _) = view.brackets;
+            // Each control is a closed solid: it has to be all in or all out.
+            let inside = |i: u32| {
+                let p = glb.points[i as usize];
+                (0..3).all(|k| (p[k] - center[k]).abs() <= size[k] / 2.0)
+            };
+            let own = |part: &Part| matches!(part, Part::Controls | Part::Detail);
+            let (mut held, mut cut) = (0, 0);
+            for (_, f) in glb.faces.iter().filter(|(part, _)| own(part)) {
+                match f.iter().filter(|&&i| inside(i)).count() {
+                    0 => {}
+                    3 => held += 1,
+                    _ => cut += 1,
+                }
+            }
+            assert!(held > 0 && cut == 0, "{view:?}: {held} in, {cut} cut");
         }
     }
 
