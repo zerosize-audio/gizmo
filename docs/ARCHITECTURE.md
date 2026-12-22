@@ -45,7 +45,7 @@ is here. The package renames the patches; these five were matched to factory pre
 | Falling Gong | 34 AtomicSplashDown | 127 | **96%** | **94%** |
 | Solid Motion | 46 NorthHunting Pad | 20, 88, 127 | **95 to 97%** | **96%** |
 | Future Pipes | 56 Jim's Interupt | 20, 88, 127 | **98 to 99%** | **97 to 98%** |
-| **All** | | | **97.4%** | **96.5%** |
+| **All** | | | **97.4%** | **96.6%** |
 
 100% means that a recorded note differs from the emulator as much as two takes of the same note
 on the emulator differ from each other, and 0% that it is as far away as another preset is. The
@@ -65,7 +65,7 @@ velocity 127):
 | 60 CozmicPad | -3.9 | -4.0 | -4.0 |
 | 57 Organs | -9.0 | -9.0 | -8.9 |
 | 34 AtomicSplashDown | -2.1 | -2.2 | -2.2 |
-| 46 NorthHunting Pad | -6.2 | -5.4 | -5.7 |
+| 46 NorthHunting Pad | -6.2 | -5.4 | -5.6 |
 | 56 Jim's Interupt | -1.4 | -1.2 | -1.3 |
 
 What is left with the wavetables:
@@ -282,7 +282,7 @@ that lost is put back in `tables.rs`, each step checked against the recorded not
 ## Speed
 
 `gizmo-bench --bench` holds all 48 voices with effects. On a 2.3 GHz Xeon,
-twelve runs gave 8.5 to 13.9 times real time, median 13.3, and boot took about 65 ms. The
+24 runs gave 8.5 to 13.9 times real time, median 12.4, and boot took about 65 ms. The
 project's target is 10. An earlier 2.1 GHz Xeon only just missed it, with a median of 9.9.
 
 ## 3D background
