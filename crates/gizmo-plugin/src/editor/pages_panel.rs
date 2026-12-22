@@ -22,9 +22,9 @@ const BUTTONS: [(u8, &str); 34] = [
     (0x0B, "SAVE"),
     (0x0C, "DUMP"),
     (0x08, "MIDI"),
-    (0x15, "PITCH MOD"),
-    (0x11, "WAVE MOD"),
-    (0x17, "CUT MOD"),
+    (0x17, "PITCH MOD"),
+    (0x15, "WAVE MOD"),
+    (0x11, "CUT MOD"),
     (0x12, "FILTER"),
     (0x14, "KEY TRACK"),
     (0x10, "ENV SEL"),
@@ -43,7 +43,7 @@ const BUTTONS: [(u8, &str); 34] = [
     (0x03, "ARP RANGE"),
     (0x21, "ARP MODE"),
     (0x1E, "TEMPO"),
-    (0x20, "DEMO"),
+    (0x20, "COMPARE"),
 ];
 
 impl Gui {
@@ -107,7 +107,9 @@ impl Gui {
                 zerosize_ui::note(
                     ui,
                     "These are the instrument's own buttons. SAVE twice stores the preset in the \
-                 plugin's data folder, DUMP twice sends it as SysEx. Hold TEMPO to see the tempo.",
+                 plugin's data folder, DUMP twice sends it as SysEx. Hold TEMPO to see \
+                     the tempo. COMPARE answers only to changes made with these buttons; on the \
+                     other pages use UNDO, or Alt-click a value.",
                 );
             },
         );

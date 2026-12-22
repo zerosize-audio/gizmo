@@ -23,7 +23,8 @@ LSB = number & 127
 ```
 
 The firmware takes the edit only for oscillators in the sound's focus mask
-(below). It needs about 10 ms for one edit.
+(below). It needs about 10 ms for one edit. NRPN edits do not arm the Compare button; only changes made on
+the panel do.
 
 ## Preset parameters by NRPN (MSB 1)
 

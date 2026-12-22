@@ -50,7 +50,7 @@
     "boot_ms": 75,
     "realtime_x": 9.9,
     "sculta_watertight": false,
-    "test_count": 60,
+    "test_count": 61,
     "clean_repo_ok": true
   },
   "phases": {

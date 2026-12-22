@@ -411,3 +411,48 @@ fn every_insert_effect_is_kept_by_the_preset() {
     });
     assert!(failures.is_empty(), "{failures:#?}");
 }
+
+/// Presses buttons by number and checks which parameter moves, so that the
+/// editor's front panel can name them.
+#[test]
+fn panel_buttons_do_what_their_labels_say() {
+    let Some(mut fresh) = booted() else { return };
+    listen(&mut fresh, ms(500));
+    // Preset 1 opens with its fourth sound selected.
+    let value = |m: &Machine, id| m.value(3, 0, params::all().find(|p| p.id == id).unwrap());
+    for (button, id, name) in [
+        (0x17, 26, "pitch modulation"),
+        (0x15, 57, "wave modulation"),
+        (0x11, 35, "cutoff modulation"),
+        (0x1F, 16, "glide mono"),
+        (0x14, 37, "filter key track"),
+        (0x18, 91, "envelope mode"),
+        (0x1A, 88, "envelope velocity"),
+        (0x1B, 126, "LFO shape"),
+        (0x13, 20, "effect bus"),
+    ] {
+        let mut m = fresh.clone();
+        // The first press of some buttons only shows the setting.
+        let moved = (0..3).any(|_| {
+            press(&mut m, button);
+            listen(&mut m, ms(200));
+            value(&m, id) != value(&fresh, id)
+        });
+        assert!(moved, "{name}");
+    }
+    // Compare brings the saved sound back, then the edited one. The firmware
+    // offers it only after a change made on the panel, not for NRPN edits.
+    let mut m = fresh.clone();
+    let saved = value(&m, 32);
+    for position in [100, 800] {
+        m.knob(22, position);
+        listen(&mut m, ms(200));
+    }
+    let edited = value(&m, 32);
+    assert_ne!(edited, saved);
+    for expected in [saved, edited] {
+        press(&mut m, 0x20);
+        listen(&mut m, ms(500));
+        assert_eq!(value(&m, 32), expected);
+    }
+}
