@@ -267,6 +267,7 @@ fn generate(
         len: frames.len,
         highest,
         higher,
+        burst: tables::is_loop(wave),
     };
     frames.fill(base, audio, |i| {
         let u = (i as f32 + 0.5) / frames.count as f32;
@@ -486,13 +487,16 @@ fn fill(
             Some(own) => own.play(&mut audio, origin, frame, z),
             None => {
                 let mut frames = Frames::of(zones, key);
-                // The firmware plays one to four loops' worth of these.
                 if tables::is_loop(wave) {
-                    frames.len *= 4;
+                    // The firmware plays the last one to four loops' worth of
+                    // these: a burst, and the silence before it.
                     frames.start = z.end - frames.len;
                     frames.count = 1;
+                    generate(&mut audio, base, &frames, zones, key, wave);
+                    audio[..frames.start - base].fill(0.0);
+                } else {
+                    generate(&mut audio, base, &frames, zones, key, wave);
                 }
-                generate(&mut audio, base, &frames, zones, key, wave);
             }
         }
     }

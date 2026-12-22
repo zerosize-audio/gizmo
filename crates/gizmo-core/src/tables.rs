@@ -36,7 +36,7 @@ const RECORDED_PITCH: f32 = 261.625_58;
 const RECORDED_TOP: f32 = 0.45;
 /// Partials below this in nearly every cycle, and below this in one, are noise.
 const NOISE: [f32; 2] = [6e-4, 5e-5];
-/// Cycles that tell how loud a wave is.
+/// Cycles that tell which harmonics a wave has.
 const PROBES: usize = 44;
 
 /// Waves with a loop of variable length, and where in the table's first cycle
@@ -52,8 +52,9 @@ const LOOPS: [(usize, usize); 7] = [
 ];
 
 /// Waves that do not use the whole range of a word, and their level in dB:
-/// recorded notes have LONG GONG 2 this much quieter next to other waves.
-const QUIETER: [(usize, f32); 1] = [(4, -6.5)];
+/// recorded notes have LONG GONG 2 and QUITE ODD this much quieter next to
+/// other waves.
+pub(crate) const QUIETER: [(usize, f32); 2] = [(4, -6.5), (16, -3.0)];
 
 /// Whether the firmware plays this wave with a loop of variable length.
 pub(crate) fn is_loop(wave: usize) -> bool {
@@ -88,10 +89,8 @@ struct Table {
     starts: Vec<f32>,
     /// Keys at which the zones were sampled, if formants differ between them.
     keys: &'static [i32],
-    /// The highest word of the wave in the ROM.
+    /// The highest word of every zone in the ROM.
     peak: f32,
-    /// From the table's samples to the ROM's words.
-    gain: OnceLock<f32>,
     /// How strong each harmonic gets.
     heard: OnceLock<Vec<f32>>,
     /// Whether the first cycles are the brighter ones.
@@ -649,7 +648,6 @@ impl Table {
             // The waves use the whole range of a word.
             peak: 0.95 * 32_767.0,
             keys: &[],
-            gain: OnceLock::new(),
             heard: OnceLock::new(),
             falling,
             frames,
@@ -725,15 +723,6 @@ impl Table {
             loss.undo(&mut partials, self.frames, reach as usize);
             partials
         };
-        let gain = *self.gain.get_or_init(|| {
-            let len = z.frame().unwrap_or(z.end - z.loop_start);
-            let rows = self.samples.len() / CYCLE;
-            let peak = (0..rows)
-                .step_by(rows.div_ceil(PROBES))
-                .flat_map(|row| period(&make(row, len), self.frames, len))
-                .fold(1e-9f32, |p, x| p.max(x.abs()));
-            self.peak / peak
-        });
         let rows = (0..frames.count).map(|i| self.row(i, frames.count, played, key < from));
         let mut partials: Vec<_> = rows.map(|row| make(row, frames.len)).collect();
         if let (Some(new), Some(old)) = (self.keys.get(key), self.keys.get(from))
@@ -761,6 +750,7 @@ impl Table {
         frames.fill(base, &mut audio, |i| {
             period(&partials[i], self.frames, frames.len)
         });
+        let gain = self.peak / audio.iter().fold(1e-9f32, |p, x| p.max(x.abs()));
         for (o, x) in region.iter_mut().zip(audio) {
             *o = (x * gain) as i16;
         }
