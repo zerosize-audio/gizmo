@@ -278,4 +278,12 @@ impl Vst3Plugin for Gizmo {
 }
 
 nih_export_clap!(Gizmo);
-nih_export_vst3!(Gizmo);
+
+// A macro of `vst3-com` ends in a semicolon that Rust 1.100 warns about; older
+// compilers do not know that lint.
+#[allow(unknown_lints, semicolon_in_expressions_from_non_local_macros)]
+mod vst3 {
+    use super::*;
+
+    nih_export_vst3!(Gizmo);
+}
