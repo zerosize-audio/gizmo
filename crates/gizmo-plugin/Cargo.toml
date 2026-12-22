@@ -1,0 +1,34 @@
+[package]
+name = "gizmo-plugin"
+description = "Gizmo: the Ensoniq Fizmo's own firmware as a CLAP / VST3 instrument"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lib]
+crate-type = ["cdylib", "lib"]
+
+[dependencies]
+gizmo-core = { path = "../gizmo-core" }
+nih_plug = { git = "https://github.com/robbert-vdh/nih-plug.git", features = ["assert_process_allocs"] }
+nih_plug_egui = { git = "https://github.com/robbert-vdh/nih-plug.git" }
+zerosize-ui = { git = "https://github.com/zerosize-audio/ui.git", branch = "main" }
+rtrb = "0.3"
+crossbeam-queue = "0.3"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[target.'cfg(not(target_os = "linux"))'.dependencies]
+rfd = "0.15"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# The desktop portal, so that GTK never gets linked into the host.
+rfd = { version = "0.15", default-features = false, features = ["xdg-portal", "async-std"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+dispatch2 = "0.3"
+
+[dev-dependencies]
+png = "0.17"

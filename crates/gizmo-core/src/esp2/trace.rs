@@ -218,6 +218,7 @@ enum Entry {
     At(u16),
 }
 
+#[derive(Clone)]
 pub(super) struct Traces {
     ops: Vec<Op>,
     batches: Vec<Batch>,

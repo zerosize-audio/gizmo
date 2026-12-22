@@ -266,6 +266,7 @@ fn quick(op: u8, a: i32, b: i32) -> Option<i32> {
 }
 
 /// Emulated ES5511.
+#[derive(Clone)]
 pub struct Esp2 {
     regs: Box<[i32; REGS]>,
     code: Box<[Line]>,
@@ -1092,5 +1093,24 @@ fn compute(op: u8, a: i32, b: i32, old: u16, shift: i32) -> (i32, u16) {
         }
         // MOV leaves the condition codes alone.
         _ => (b, old),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// One instruction word against the field layout in the ESP2 specification.
+    #[test]
+    fn decodes_the_microinstruction_fields() {
+        let l = decode(&[
+            0xFF, 0xCF, 0x82, 0x09, 0x67, 0x51, 0xCC, 0xFF, 0xC4, 0xC7, 0xF8, 0x40,
+        ]);
+        assert_eq!((l.a, l.b, l.c, l.alu), (0x3FF, 0x0F8, 0x082, 0x0B));
+        assert_eq!((l.d, l.e, l.mac), (0x1D4, 0x1CC, 0x02));
+        assert_eq!((l.f, l.shift), (TRASH, -1), "$3FF is not writable");
+        assert_eq!((l.g, l.agen), (0x2FF, 0));
+        assert_eq!((l.base, l.latch), (spr::BASE0 - 6, spr::DIL0));
+        assert_eq!(l.flags & fl::SKIPS, 0);
     }
 }

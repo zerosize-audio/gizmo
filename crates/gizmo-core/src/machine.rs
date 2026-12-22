@@ -25,6 +25,7 @@ pub struct Stray {
     pub write: bool,
 }
 
+#[derive(Clone)]
 pub struct Board {
     pub flash: Box<[u8; FLASH_SIZE]>,
     pub ram: Box<[u8; RAM_SIZE]>,
@@ -389,6 +390,7 @@ impl Bus for Board {
 }
 
 /// Complete instrument: CPU, board and sample clock.
+#[derive(Clone)]
 pub struct Machine {
     pub cpu: Cpu,
     pub board: Board,
@@ -417,7 +419,7 @@ impl Machine {
     #[must_use]
     pub fn new(mut flash: Box<[u8]>, rom: Box<[i16]>) -> Self {
         assert_eq!(flash.len(), FLASH_SIZE, "flash image must be 1 MB");
-        install_boot_stub(&mut flash);
+        crate::boot::install(&mut flash, STACK_TOP);
         let flash = flash.try_into().expect("length checked above");
         let mut m = Self {
             cpu: Cpu::new(),
@@ -573,27 +575,39 @@ impl Machine {
         self.board.duart.take_sent(MIDI)
     }
 
+    /// Exports the edited preset as System Exclusive, by pressing Save and then
+    /// MIDI Dump on a copy of this machine; the firmware only dumps presets
+    /// that have been saved. Returns `None` if the firmware sends nothing.
+    #[must_use]
+    pub fn export(&self) -> Option<Vec<u8>> {
+        const SAVE: u8 = 0x0B;
+        const DUMP: u8 = 0x0C;
+        let mut copy = self.clone();
+        copy.midi_out();
+        let mut sent = vec![];
+        for button in [SAVE, SAVE, DUMP, DUMP] {
+            copy.button(button, true);
+            copy.skip(400);
+            copy.button(button, false);
+            let rest = if button == SAVE { 11_025 } else { 4000 };
+            copy.skip(rest);
+        }
+        // MIDI carries 3125 bytes a second, and an effect may load first.
+        for _ in 0..80 {
+            sent.extend(copy.midi_out());
+            if sent.last() == Some(&0xF7) {
+                break;
+            }
+            copy.skip(2205);
+        }
+        let start = sent.iter().position(|&b| b == 0xF0)?;
+        let end = sent.iter().rposition(|&b| b == 0xF7)?;
+        (start < end).then(|| sent[start..=end].to_vec())
+    }
+
     /// Queues bytes from the front-panel controller.
     fn panel_bytes(&mut self, bytes: &[u8]) {
         self.board.duart.feed(PANEL, bytes);
         self.board.next_event = 0;
     }
-}
-
-/// Supplies the part of the 16 KB boot sector the operating system depends on.
-///
-/// Ensoniq's update file does not contain the boot sector, so this provides our
-/// own reset vectors and nothing else: a stack pointer, the OS entry point and
-/// default vectors aimed at a halt loop.
-fn install_boot_stub(flash: &mut [u8]) {
-    let entry: [u8; 4] = flash[0x4004..0x4008].try_into().expect("four bytes");
-    const TRAP: u32 = 0x400;
-    flash[..OS_START].fill(0xFF);
-    for v in flash[..0x400].as_chunks_mut::<4>().0 {
-        *v = TRAP.to_be_bytes();
-    }
-    flash[0..4].copy_from_slice(&STACK_TOP.to_be_bytes());
-    flash[4..8].copy_from_slice(&entry);
-    // TRAP: bra.s *
-    flash[TRAP as usize..TRAP as usize + 2].copy_from_slice(&[0x60, 0xFE]);
 }

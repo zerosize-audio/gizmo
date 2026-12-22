@@ -1,5 +1,6 @@
 //! Hardware-level emulation of the Ensoniq Fizmo.
 
+pub mod boot;
 pub mod cpu32;
 pub mod esp2;
 pub mod machine;
@@ -8,4 +9,5 @@ pub mod otto48;
 pub mod panel;
 pub mod params;
 pub mod periph;
+pub mod settings;
 pub mod wave_rom;

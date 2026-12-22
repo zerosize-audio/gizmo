@@ -83,6 +83,7 @@ const K2: usize = 3;
 
 /// Per-voice signal path state, one array per quantity so that neighbouring
 /// voices run in the same vector operations.
+#[derive(Clone)]
 struct Lanes {
     /// Volumes and filter coefficients, with 11 fraction bits below the 16-bit
     /// register value so that slow ramps resolve.
@@ -298,6 +299,7 @@ impl Voice {
     }
 }
 
+#[derive(Clone)]
 pub struct Otto48 {
     pub v: Box<[Voice; VOICES]>,
     lanes: Box<Lanes>,

@@ -289,10 +289,10 @@ pub const WAVES: [&str; 58] = [
 pub mod preset {
     /// Sound that the panel edits.
     pub const SOUND: u8 = 0;
-    /// Level of the effect output.
-    pub const FX_MIX: u8 = 34;
-    /// Level control next to the effect mix; lowers the dry-to-reverb balance.
-    pub const REVERB_MIX: u8 = 35;
+    // 34 and 35 look like the two mix levels, but the firmware stores 34 in the
+    // wrong half of a 16-bit word. The preset then holds an impossible mix and
+    // the next effect change never finishes fading out. The panel's Mix knob
+    // has no such fault, so `settings::{FX_MIX, REVERB_MIX}` use that.
     /// Whether sound `s` plays.
     #[must_use]
     pub const fn enable(s: u8) -> u8 {
@@ -313,10 +313,15 @@ const SOUND_NAME: usize = 0x28;
 const OSCILLATOR_SIZE: usize = 0xB4;
 const PRESET: usize = 0xDA20;
 const PRESET_NAME: usize = 8;
-/// First preset in flash, and the distance to the next.
-const PRESET_TABLE: (usize, usize) = (0x2_7958, 0x200);
+/// First preset of each factory bank in flash, and the distance to the next.
+const PRESET_TABLES: [usize; 2] = [0x2_7958, 0x3_BC08];
+const PRESET_SIZE: usize = 0x200;
 /// Front-panel knob that selects the wave.
 const WAVE_KNOB: usize = 10;
+/// Checksums of the wave groups in flash; empty groups have 0.
+const WAVE_CHECKSUMS: usize = 0x1_9D48;
+const WAVE_GROUPS: usize = 72;
+const CURRENT_PRESET: usize = 0x42D1;
 
 /// Distance from parameter number to offset in the sound record. The record
 /// has a tagged header before the envelopes and the LFO, hence the steps.
@@ -422,12 +427,28 @@ impl Machine {
         }
     }
 
-    /// Bank number and checksum of the wave an oscillator plays.
+    /// Panel number of the wave an oscillator plays, 0 if it has none.
+    ///
+    /// The firmware identifies a wave by the checksum of its wave group, low
+    /// byte first, and lists those checksums in the panel's order.
     #[must_use]
-    pub fn wave(&self, sound: usize, osc: usize) -> (u16, u16) {
-        let at = record(sound, osc) + offset(51);
-        let word = |i: usize| u16::from_be_bytes([self.board.ram[i], self.board.ram[i + 1]]);
-        (word(at), word(at + 2))
+    pub fn wave(&self, sound: usize, osc: usize) -> usize {
+        let at = record(sound, osc) + offset(51) + 1;
+        let own = [self.board.ram[at + 1], self.board.ram[at]];
+        self.board.flash[WAVE_CHECKSUMS..]
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .take(WAVE_GROUPS)
+            .filter(|sum| **sum != [0; 2])
+            .position(|sum| *sum == own)
+            .map_or(0, |i| i + 1)
+    }
+
+    /// Number of the current preset, counting from 0.
+    #[must_use]
+    pub fn preset(&self) -> usize {
+        usize::from(self.board.ram[CURRENT_PRESET])
     }
 
     /// Current value of a preset-level parameter; only those with a known
@@ -441,8 +462,6 @@ impl Machine {
                 let (sound, field) = (usize::from(id - 2) / 7, usize::from(id - 2) % 7);
                 0x1C + 8 * sound + field + usize::from(field > 3)
             }
-            preset::FX_MIX => 0x88,
-            preset::REVERB_MIX => 0xA4,
             _ => return 0,
         };
         self.board.ram[PRESET + at]
@@ -458,12 +477,13 @@ impl Machine {
         text(&self.board.ram[PRESET + PRESET_NAME..][..16])
     }
 
-    /// Names of the presets stored in flash.
+    /// Names of the factory presets.
     #[must_use]
     pub fn preset_names(&self) -> Vec<String> {
-        let (first, size) = PRESET_TABLE;
-        (0..PRESETS)
-            .map(|i| text(&self.board.flash[first + i * size + PRESET_NAME..][..16]))
+        PRESET_TABLES
+            .iter()
+            .flat_map(|first| (0..PRESETS / 2).map(move |i| first + i * PRESET_SIZE))
+            .map(|at| text(&self.board.flash[at + PRESET_NAME..][..16]))
             .collect()
     }
 }

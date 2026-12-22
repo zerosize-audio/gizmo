@@ -5,6 +5,7 @@ use gizmo_core::{
     machine::{Machine, SAMPLE_RATE},
     os_image,
     params::{self, preset},
+    settings::{self, SETTINGS, Setting},
     wave_rom,
 };
 use std::{path::PathBuf, sync::OnceLock};
@@ -126,8 +127,13 @@ fn every_parameter_reads_back_what_was_sent() {
         for osc in 0..params::OSCILLATORS {
             for round in 0..2 {
                 // Limits in one round, swapped in the other, so each value changes.
-                let want =
-                    |i: usize, p: &params::Param| if (i + round) % 2 == 0 { p.max } else { p.min };
+                let want = |i: usize, p: &params::Param| {
+                    if (i + round).is_multiple_of(2) {
+                        p.max
+                    } else {
+                        p.min
+                    }
+                };
                 for (i, p) in params::all().enumerate() {
                     m.edit(sound, osc, p.id, want(i, p));
                     m.skip(ms(params::EDIT_MS));
@@ -154,7 +160,6 @@ fn every_parameter_reads_back_what_was_sent() {
 #[test]
 fn the_wave_knob_reaches_every_wave() {
     let Some(mut m) = booted() else { return };
-    let mut seen = std::collections::HashSet::new();
     let other = m.wave(1, 0);
     m.aim_wave(1, 1);
     m.skip(ms(60));
@@ -162,7 +167,7 @@ fn the_wave_knob_reaches_every_wave() {
         m.turn_wave(n);
         m.skip(ms(40));
         assert_eq!(m.panel.text().trim(), n.to_string());
-        assert!(seen.insert(m.wave(1, 1)), "wave {n} repeats an earlier one");
+        assert_eq!(m.wave(1, 1), n);
     }
     assert_eq!(m.wave(1, 0), other, "the other oscillator keeps its wave");
 }
@@ -257,4 +262,108 @@ fn presets_differ_and_all_of_them_play() {
         "only {} different results",
         distinct.len()
     );
+}
+
+#[test]
+fn every_panel_setting_can_be_reached_with_the_buttons() {
+    if images().is_none() {
+        return;
+    }
+    let check = |s: &Setting| -> Option<String> {
+        let mut m = booted()?;
+        // The number of variations depends on the effect; four always exist.
+        let max = if s.name == "Variation" { 3 } else { s.max };
+        [s.min, max, i16::midpoint(s.min, max)]
+            .into_iter()
+            .find_map(|v| {
+                let there = m.set(s, v, &mut |m, n| m.skip(n));
+                (!there || m.setting(s) != v)
+                    .then(|| format!("{}: wanted {v}, got {}", s.name, m.setting(s)))
+            })
+    };
+    let failures: Vec<String> = std::thread::scope(|scope| {
+        let threads: Vec<_> = (0..4)
+            .map(|t| {
+                scope.spawn(move || {
+                    let own = SETTINGS.iter().skip(t).step_by(4);
+                    own.filter_map(check).collect::<Vec<_>>()
+                })
+            })
+            .collect();
+        threads
+            .into_iter()
+            .flat_map(|t| t.join().expect("no panic in a checking thread"))
+            .collect()
+    });
+    assert!(failures.is_empty(), "{failures:#?}");
+}
+
+fn press(m: &mut Machine, button: u8) {
+    m.button(button, true);
+    m.skip(400);
+    m.button(button, false);
+    m.skip(4000);
+}
+
+/// The boot sector's burn routine is ours; the rest of Save is the firmware's.
+#[test]
+fn save_keeps_an_edited_preset_in_flash() {
+    let Some(mut m) = booted() else { return };
+    m.midi(&[0xC0, 4]);
+    m.skip(9000);
+    let cutoff = &params::FILTER_1[1];
+    let mix = &SETTINGS[settings::FX_MIX];
+    m.edit(0, 0, cutoff.id, 17);
+    m.skip(4000);
+    assert!(m.set(mix, 99, &mut |m, n| m.skip(n)));
+    (0..2).for_each(|_| press(&mut m, 0x0B));
+    m.skip(2 * SAMPLE_RATE as usize);
+    assert_eq!(m.panel.text(), "P 05", "the panel is alive after saving");
+    assert!(m.board.flash_dirty);
+
+    let (_, rom) = images().expect("booted from them");
+    let mut again = Machine::new(m.board.flash.clone(), rom.clone());
+    assert!(again.boot());
+    again.midi(&[0xC0, 4]);
+    again.skip(9000);
+    assert_eq!(again.value(0, 0, cutoff), 17);
+    assert_eq!(again.setting(mix), 99);
+}
+
+#[test]
+fn both_factory_banks_have_names_and_known_waves() {
+    let Some(mut m) = booted() else { return };
+    let names = m.preset_names();
+    assert_eq!(names.len(), 64);
+    for (i, name) in names.iter().enumerate() {
+        m.midi(&[0xC0, i as u8]);
+        m.skip(3000);
+        assert_eq!((m.preset(), &m.preset_name()), (i, name));
+        for (s, o) in (0..4).flat_map(|s| [(s, 0), (s, 1)]) {
+            assert_ne!(m.wave(s, o), 0, "{name}, sound {s}, oscillator {o}");
+        }
+    }
+}
+
+/// Both directions of the instrument's own System Exclusive format.
+#[test]
+fn an_exported_preset_loads_into_another_machine() {
+    let Some(mut m) = booted() else { return };
+    m.midi(&[0xC0, 40]);
+    m.skip(9000);
+    let cutoff = &params::FILTER_1[1];
+    m.edit(2, 1, cutoff.id, 33);
+    m.skip(4000);
+    let syx = m.export().expect("the firmware dumps a saved preset");
+    assert_eq!(syx[..5], [0xF0, 0x0F, 0x11, 0x01, 0x00]);
+
+    let mut other = booted().expect("booted before");
+    assert_ne!(other.preset_name(), m.preset_name());
+    for b in syx {
+        other.midi(&[b]);
+        other.skip(15);
+    }
+    other.skip(SAMPLE_RATE as usize);
+    assert_eq!(other.preset_name(), m.preset_name());
+    assert_eq!(other.value(2, 1, cutoff), 33);
 }

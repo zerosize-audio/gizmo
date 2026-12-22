@@ -89,7 +89,7 @@ impl Timer {
 }
 
 /// One DUART channel with a three-byte receive FIFO and paced shift registers.
-#[derive(Default)]
+#[derive(Clone, Default)]
 struct Channel {
     mr1: u8,
     mr2: u8,
@@ -162,7 +162,7 @@ impl Channel {
 }
 
 /// MC68681-compatible serial module: channel A is the panel, B is MIDI.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct Duart {
     pub mcr: u8,
     pub ilr: u8,

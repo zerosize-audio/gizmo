@@ -20,8 +20,8 @@ fn main() {
             let [l, r] = m.frame();
             pk = pk.max(l.abs()).max(r.abs());
             e += l * l;
-            for i in 0..32 {
-                busp[i] = busp[i].max(m.board.esp.mix[i].abs());
+            for (peak, now) in busp.iter_mut().zip(m.board.esp.mix) {
+                *peak = (*peak).max(now.abs());
             }
             out.write_all(&l.to_le_bytes()).unwrap();
             out.write_all(&r.to_le_bytes()).unwrap();
