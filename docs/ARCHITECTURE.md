@@ -120,7 +120,7 @@ things can fill the zones:
 
 | Source | What it is |
 |---|---|
-| Built-in | Newly generated audio (CC0 1.0). `shapes.rs` holds a small patch per wave for one additive generator: brightness, loudness and resonance along the frames, irregular partials that jump or blend, rhythm, chirps within a frame |
+| Built-in | Newly generated audio (CC0 1.0). `shapes.rs` holds a small patch per wave for one additive generator: brightness, loudness and resonance along the frames, irregular partials that jump or blend, rhythm, or one tone swept within each frame |
 | Wavetables | A set of tables for the Vital synthesizer that the user downloads (`tables.rs`) |
 | Dump | The ROM of the user's own instrument |
 | WAV files | In place of any single wave |
@@ -142,11 +142,15 @@ the generated wave is nearer to its original than to any other.
 |---|---|---|---|---|
 | First version | 0.93 | 6 of 54 | 0.62 | 43 of 64 |
 | Matched in dB | 0.59 | 27 of 54 | 0.36 | 63 of 64 |
-| Matched in character | 0.35 | 54 of 54 | 0.28 | 63 of 64 |
+| Matched in character | 0.33 | 54 of 54 | 0.28 | 63 of 64 |
 
 The columns for waves are at a pitch, speed and direction that the search for the patches did
-not use. The presets went through the whole emulator. Least alike are REZ LOOPS-2 and REZ POP
-ATAKS (the same frames), TUBULAR-X, MIRROR-X and SPARKLERS. No listening test was made.
+not use. The presets went through the whole emulator. Least alike are TUBULAR-X, MIRROR-X
+and SPARKLERS.
+
+The measure has blind spots: REZ LOOPS-2 was recognised while its falling sweeps were broken up
+and did not step down from frame to frame, which only listening showed. Its pitch over time is
+now matched too.
 
 ### What the wavetables are
 
