@@ -1129,6 +1129,7 @@ dependencies = [
  "dispatch2",
  "gizmo-core",
  "khronos-egl",
+ "libc",
  "nih_plug",
  "nih_plug_egui",
  "png",
@@ -1136,6 +1137,7 @@ dependencies = [
  "rtrb",
  "serde",
  "serde_json",
+ "windows-sys 0.61.2",
  "zerosize-ui",
 ]
 

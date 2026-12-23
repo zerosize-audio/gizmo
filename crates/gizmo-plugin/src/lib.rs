@@ -7,6 +7,7 @@ pub mod engine;
 pub mod files;
 pub mod params;
 pub mod patch;
+mod priority;
 pub mod resampler;
 pub mod scale;
 
@@ -31,6 +32,7 @@ pub struct Gizmo {
     line_in: Resampler,
     /// Native samples per host sample.
     ratio: f64,
+    rate: f64,
     /// Dial positions last passed on.
     dials: [u8; DIALS],
 }
@@ -52,6 +54,7 @@ impl Gizmo {
             out: Resampler::new(NATIVE_RATE, NATIVE_RATE),
             line_in: Resampler::new(NATIVE_RATE, NATIVE_RATE),
             ratio: 1.0,
+            rate: NATIVE_RATE,
             dials: REST,
         }
     }
@@ -178,6 +181,7 @@ impl Plugin for Gizmo {
     ) -> bool {
         let rate = f64::from(config.sample_rate);
         self.ratio = NATIVE_RATE / rate;
+        self.rate = rate;
         self.out = Resampler::new(NATIVE_RATE, rate);
         self.line_in = Resampler::new(rate, NATIVE_RATE);
         self.shared.analyzer.set_rate(config.sample_rate);
@@ -244,6 +248,7 @@ impl Plugin for Gizmo {
             }
         }
 
+        engine.begin(Duration::from_secs_f64(buffer.samples() as f64 / self.rate));
         for frame in buffer.iter_samples() {
             let gain = self.params.gain.smoothed.next();
             let x = self.out.pull(|| engine.pull()).map(|x| x * gain);

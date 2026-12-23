@@ -30,6 +30,12 @@ rfd = { version = "0.15", default-features = false, features = ["xdg-portal", "a
 [target.'cfg(target_os = "macos")'.dependencies]
 dispatch2 = "0.3"
 
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_System_Threading"] }
+
 [dev-dependencies]
 png = "0.17"
 

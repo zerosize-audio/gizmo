@@ -330,6 +330,8 @@ pub struct Engine {
     pub input: Producer<[f32; 2]>,
     shared: Arc<Shared>,
     thread: Option<JoinHandle<()>>,
+    /// How long this block may wait for samples.
+    patience: Option<Instant>,
 }
 
 impl Engine {
@@ -351,6 +353,9 @@ impl Engine {
             .name("gizmo".into())
             .spawn(move || {
                 let _ = own.worker.set(thread::current());
+                if !own.offline.load(Relaxed) {
+                    crate::priority::raise();
+                }
                 Worker::new(own, to_host, from_host, line_in).run();
             })
             .expect("the system can start a thread");
@@ -360,7 +365,36 @@ impl Engine {
             input,
             shared: Arc::clone(shared),
             thread: Some(thread),
+            patience: None,
         }
+    }
+
+    /// Starts a block that lasts `time`. Hosts that work ahead ask for several
+    /// at once, faster than the worker has them ready. It takes about a tenth
+    /// of `time`, so waiting for it beats a gap.
+    pub fn begin(&mut self, time: Duration) {
+        self.patience = Some(Instant::now() + time * 3 / 4);
+    }
+
+    /// Waits for the worker, but not beyond the patience of this block.
+    #[cold]
+    fn wait(&mut self) -> Option<[f32; 2]> {
+        let until = self.patience?;
+        while !self.shared.silent.load(Relaxed)
+            && self.shared.status() == Status::Running
+            && Instant::now() < until
+        {
+            self.shared.wake();
+            // Leaves the core to the worker, should it need this one.
+            thread::sleep(Duration::from_micros(50));
+            if let Ok(x) = self.audio.pop() {
+                self.shared.consumed.fetch_add(1, Release);
+                return Some(x);
+            }
+        }
+        // The rest of the block does not wait either.
+        self.patience = None;
+        None
     }
 
     /// Next native sample; silence if there is none.
@@ -381,6 +415,9 @@ impl Engine {
                     return x;
                 }
             }
+        }
+        if let Some(x) = self.wait() {
+            return x;
         }
         if !self.shared.silent.load(Relaxed) && self.shared.status() == Status::Running {
             self.shared.underruns.fetch_add(1, Relaxed);
@@ -585,8 +622,8 @@ impl Worker {
             if self.shared.flush.swap(false, AcqRel) {
                 silence(m, self.shared.base_channel.load(Relaxed));
             }
-            let (edit, waiting) = {
-                let mut view = self.shared.view();
+            // The editor may hold this and be interrupted; the sound goes on.
+            let (edit, waiting) = if let Ok(mut view) = self.shared.view.try_lock() {
                 let n = view.pending.len();
                 // Choosing the preset again would undo them.
                 let next = if self.early.is_none() {
@@ -595,6 +632,8 @@ impl Worker {
                     None
                 };
                 (next, n)
+            } else {
+                (None, 0)
             };
             if let Some((t, v)) = edit {
                 if waiting > BULK && !self.out.muted {
@@ -617,7 +656,7 @@ impl Worker {
             } else {
                 self.out.advance(m, CHUNK);
             }
-            if self.out.clock >= self.due {
+            if self.out.clock >= self.due && self.shared.view.try_lock().is_ok() {
                 self.publish();
             }
         }

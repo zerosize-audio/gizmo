@@ -280,7 +280,11 @@ that lost is put back in `tables.rs`, each step checked against the recorded not
 ## Plugin (`gizmo-plugin`)
 
 - A worker thread owns the machine and stays one host block plus 128 samples ahead. That is
-  the reported latency.
+  the reported latency. It asks the system for the priority of an audio thread.
+- Hosts that work ahead ask for several blocks at once. `process()` then waits for the
+  worker, for at most three quarters of a block's time. What is still missing is silent and
+  counted as DROPOUTS on the SETUP page. The example `pace` plays the plugin in real time
+  and counts them.
 - `process()` reads a stereo ring, resamples with a Hermite curve, and queues MIDI events
   with the sample they are due at. A test counts its memory requests: zero.
 - Edits go through NRPN, knobs and buttons ([SYSEX_MAP.md](SYSEX_MAP.md)); the editor shows

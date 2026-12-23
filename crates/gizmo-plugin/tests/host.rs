@@ -5,8 +5,11 @@ use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
 use std::collections::VecDeque;
 use std::path::PathBuf;
+use std::sync::atomic::Ordering::Relaxed;
+use std::time::{Duration, Instant};
 
 use gizmo_plugin::Gizmo;
+use gizmo_plugin::engine::Status;
 use gizmo_plugin::files::Store;
 use nih_plug::prelude::*;
 
@@ -96,15 +99,15 @@ fn block(gizmo: &mut Gizmo, host: &mut Host, audio: &mut [[f32; BLOCK]; 2]) {
     WATCH.set(false);
 }
 
-#[test]
-fn a_bounce_starts_on_time_and_never_allocates() {
+/// The plugin as a host has it after loading, or nothing without firmware.
+fn start(name: &str, process_mode: ProcessMode) -> Option<(Gizmo, Host, PathBuf)> {
     let private = concat!(env!("CARGO_MANIFEST_DIR"), "/../../private-os/os/fizmo.img");
     let os = std::env::var_os("SYNTH_FW_PATH").map_or(private.into(), PathBuf::from);
     if !os.exists() {
         eprintln!("skipped: no firmware at {}", os.display());
-        return;
+        return None;
     }
-    let folder = std::env::temp_dir().join(format!("gizmo-host-{}", std::process::id()));
+    let folder = std::env::temp_dir().join(format!("gizmo-host-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&folder);
     let store = Store::at(folder.clone());
     store.import_os(&os).unwrap();
@@ -114,14 +117,57 @@ fn a_bounce_starts_on_time_and_never_allocates() {
         sample_rate: 48_000.0,
         min_buffer_size: None,
         max_buffer_size: BLOCK as u32,
-        process_mode: ProcessMode::Offline,
+        process_mode,
     };
     // nih-plug's wrappers start the smoothers before they initialize a plugin.
     let gain = &gizmo.parameters().gain;
     gain.smoothed.reset(gain.value());
     assert!(gizmo.initialize(&Gizmo::AUDIO_IO_LAYOUTS[1], &config, &mut host));
     gizmo.reset();
+    Some((gizmo, host, folder))
+}
 
+/// Some hosts work ahead and ask for several blocks at once, then for none.
+#[test]
+fn blocks_that_come_in_bursts_have_no_gaps() {
+    let Some((mut gizmo, mut host, folder)) = start("bursts", ProcessMode::Realtime) else {
+        return;
+    };
+    let shared = gizmo.shared();
+    let ready = Instant::now();
+    while shared.status() != Status::Running {
+        assert!(ready.elapsed() < Duration::from_secs(20));
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    let mut audio = [[0.0; BLOCK]; 2];
+    let burst = 8;
+    let time = Duration::from_secs_f64((BLOCK * burst) as f64 / 48_000.0);
+    let start = Instant::now();
+    for n in 0..40 {
+        std::thread::sleep((start + time * n).saturating_duration_since(Instant::now()));
+        for _ in 0..burst {
+            block(&mut gizmo, &mut host, &mut audio);
+        }
+        if n == 4 {
+            shared.underruns.store(0, Relaxed);
+        }
+    }
+    // The system may hold the thread up now and then; without waiting for the
+    // worker more than half of the samples would be missing.
+    let missing = shared.underruns.load(Relaxed) as usize;
+    let all = 35 * burst * BLOCK;
+    println!("{missing} of {all} samples missing");
+    assert!(missing < all / 50, "{missing} of {all}");
+    assert_eq!(COUNT.get(), 0, "memory requests in process()");
+    drop(gizmo);
+    let _ = std::fs::remove_dir_all(folder);
+}
+
+#[test]
+fn a_bounce_starts_on_time_and_never_allocates() {
+    let Some((mut gizmo, mut host, folder)) = start("bounce", ProcessMode::Offline) else {
+        return;
+    };
     let mut audio = [[0.0; BLOCK]; 2];
     // A second of silence, then a note 100 samples into a block.
     let blocks = 48_000 / BLOCK;
