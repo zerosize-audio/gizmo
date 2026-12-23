@@ -29,8 +29,9 @@ pub(crate) const ROM_TOP: f32 = 0.5;
 
 /// VOWELS holds a voice sampled at four pitches, so that its formants stay
 /// where they are when the pitch changes; two of the zones share one of them.
-/// The last has only the first frames. Other waves have the same frame in all zones, only shorter. Recorded
-/// notes from the zones fit one outline at these keys.
+/// The last has only the first frames. Other waves have the same frame in all
+/// zones, only shorter. Recorded notes from the zones fit one outline at these
+/// keys.
 pub(crate) const VOICE: usize = 21;
 pub(crate) const VOICE_KEYS: [i32; 5] = [48, 60, 66, 66, 72];
 

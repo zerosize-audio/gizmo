@@ -42,10 +42,10 @@ is here. The package renames the patches; these five were matched to factory pre
 |---|---|---:|---:|---:|
 | Iceland | 60 CozmicPad | 127 | **94%** | **93%** |
 | Rotorscope | 57 Organs | 100, 127 | **100%** | **99 to 100%** |
-| Falling Gong | 34 AtomicSplashDown | 127 | **96%** | **94%** |
+| Falling Gong | 34 AtomicSplashDown | 127 | **96%** | **95%** |
 | Solid Motion | 46 NorthHunting Pad | 20, 88, 127 | **96 to 98%** | **95 to 96%** |
 | Future Pipes | 56 Jim's Interupt | 20, 88, 127 | **98 to 100%** | **98 to 99%** |
-| **All** | | | **98.1%** | **97.1%** |
+| **All** | | | **98.1%** | **97.2%** |
 
 100% means that a recorded note differs from the emulator as much as two takes of the same note
 on the emulator differ from each other, and 0% that it is as far away as another preset is. The
@@ -230,7 +230,7 @@ the generated wave is nearer to its original than to any other.
 | Matched in dB | 0.59 | 27 of 54 | 0.36 | 63 of 64 |
 | Matched in character | 0.33 | 54 of 54 | 0.28 | 63 of 64 |
 | With modes, pulses and a last harmonic | 0.13 | 54 of 54 | 0.13 | 64 of 64 |
-| With the signs of the partials | 0.12 | 54 of 54 | 0.08 | 64 of 64 |
+| With the signs of the partials | 0.12 | 54 of 54 | 0.07 | 64 of 64 |
 
 The columns for waves are at a pitch, speed and direction that the search did not use. The
 presets went through the whole emulator, against the wavetables. Least alike are
