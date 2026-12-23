@@ -43,9 +43,9 @@ is here. The package renames the patches; these five were matched to factory pre
 | Iceland | 60 CozmicPad | 127 | **94%** | **93%** |
 | Rotorscope | 57 Organs | 100, 127 | **100%** | **99 to 100%** |
 | Falling Gong | 34 AtomicSplashDown | 127 | **96%** | **95%** |
-| Solid Motion | 46 NorthHunting Pad | 20, 88, 127 | **96 to 98%** | **95 to 96%** |
-| Future Pipes | 56 Jim's Interupt | 20, 88, 127 | **98 to 100%** | **98 to 99%** |
-| **All** | | | **98.1%** | **97.2%** |
+| Solid Motion | 46 NorthHunting Pad | 20, 88, 127 | **96 to 98%** | **95 to 97%** |
+| Future Pipes | 56 Jim's Interupt | 20, 88, 127 | **98 to 100%** | **98 to 100%** |
+| **All** | | | **98.1%** | **97.3%** |
 
 100% means that a recorded note differs from the emulator as much as two takes of the same note
 on the emulator differ from each other, and 0% that it is as far away as another preset is. The
