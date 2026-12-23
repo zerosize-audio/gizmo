@@ -29,7 +29,7 @@ pub enum RomKind {
 
 impl RomKind {
     pub const ALL: [Self; 4] = [Self::BuiltIn, Self::Custom, Self::Tables, Self::Dump];
-    pub const LABELS: [&'static str; 4] = ["BUILT-IN CC0", "CUSTOM", "WAVETABLES", "OWN DUMP"];
+    pub const LABELS: [&'static str; 4] = ["BUILT-IN", "CUSTOM", "WAVETABLES", "OWN DUMP"];
 }
 
 /// Preferences of this computer, not of a project.
@@ -215,7 +215,7 @@ impl Store {
         let mut warning = None;
         let built_in = || wave_rom::synthesize(&flash).ok_or("This is not Fizmo OS 1.10");
         let (rom, rom_label) = match settings.rom {
-            RomKind::BuiltIn => (built_in()?, "BUILT-IN CC0".into()),
+            RomKind::BuiltIn => (built_in()?, "BUILT-IN".into()),
             RomKind::Custom => {
                 let mut own = BTreeMap::new();
                 for (&n, name) in &settings.waves {
@@ -239,7 +239,7 @@ impl Store {
                     (rom.ok_or("This is not Fizmo OS 1.10")?, label)
                 } else {
                     warning = Some("No wavetables chosen yet; using the built-in ROM".into());
-                    (built_in()?, "BUILT-IN CC0".into())
+                    (built_in()?, "BUILT-IN".into())
                 }
             }
             RomKind::Dump => {
@@ -248,7 +248,7 @@ impl Store {
                     (rom, "OWN DUMP".into())
                 } else {
                     warning = Some("No ROM dump chosen yet; using the built-in ROM".into());
-                    (built_in()?, "BUILT-IN CC0".into())
+                    (built_in()?, "BUILT-IN".into())
                 }
             }
         };

@@ -8,7 +8,7 @@ It also comes with a wave ROM of its own, because the update doesn't contain the
 
 ## Download
 
-The [releases](https://github.com/zerosize-audio/gizmo/releases) have a zip for macOS (Intel and Apple Silicon), Windows and Linux, each with both formats and an `INSTALL.txt`. Version 0.1.0 is a pre-release.
+The [releases](https://github.com/zerosize-audio/gizmo/releases) have a zip for macOS (Intel and Apple Silicon), Windows and Linux, each with both formats and an `INSTALL.txt`. Versions below 1.0 are pre-releases.
 
 The plugins aren't signed by Apple or Microsoft. macOS blocks them until you run the command in `INSTALL.txt`.
 
@@ -24,7 +24,7 @@ Gizmo checks every block of the file and keeps a copy in its data folder, so new
 
 ## The wave ROM
 
-The Fizmo plays its sounds from a 4 MB sample ROM that never appeared in an update. Gizmo has a newly generated one in its place, in the public domain (CC0 1.0). It is in tune, has all 58 waves and imitates the character of each original: its colour, its motion, its chirps, steps and rhythms. **The factory presets come close to a real Fizmo with it, but aren't the same.** Against notes sampled from a real one in five presets it scores 97.3%, where 100% is as close as two takes of the same note are to each other.
+The Fizmo plays its sounds from a 4 MB sample ROM that never appeared in an update. Gizmo has a newly generated one in its place, without any of Ensoniq's recordings. It is in tune, has all 58 waves and imitates the character of each original: its colour, its motion, its chirps, steps and rhythms. **The factory presets come close to a real Fizmo with it, but aren't the same.** Against notes sampled from a real one in five presets it scores 97.3%, where 100% is as close as two takes of the same note are to each other.
 
 The ROM page is where you change that:
 
@@ -99,6 +99,10 @@ SYNTH_FW_PATH=/path/to/os.zip cargo test --workspace --release
 
 ## License and credits
 
-The source is MIT and the built-in waves are CC0 1.0. `vendor/` keeps its own licenses. The VST3 bindings that nih-plug uses are GPL-3.0, so a VST3 build you pass on is too. Plugin framework: [nih-plug](https://github.com/robbert-vdh/nih-plug). Interface: [zerosize-ui](https://github.com/zerosize-audio/ui).
+The source is [MIT](LICENSE). `vendor/` keeps its own licenses. The VST3 bindings that nih-plug uses are GPL-3.0 and end up in both plugins, so the built VST3 and CLAP are under the GPL-3.0 as a whole.
+
+The built-in waves are generated and hold no Ensoniq recordings. They imitate the originals, with settings fitted to wavetables of the Fizmo's sounds. The license covers the code and settings here, and claims and grants no rights in Ensoniq's material.
+
+Plugin framework: [nih-plug](https://github.com/robbert-vdh/nih-plug). Interface: [zerosize-ui](https://github.com/zerosize-audio/ui).
 
 This is an independent project, not affiliated with or endorsed by Ensoniq or its successors. Ensoniq and Fizmo are trademarks of their owners. Please don't redistribute the OS with this plugin.

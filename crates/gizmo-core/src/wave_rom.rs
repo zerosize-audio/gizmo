@@ -5,8 +5,8 @@
 //! wave's address, loop, frame length and tuning. [`synthesize`] reads that
 //! directory from the user's OS file and fills each region with newly generated
 //! audio, so the unmodified firmware finds in-tune, loopable material exactly
-//! where it expects it. The generated audio is dedicated to the public domain
-//! (CC0 1.0); it is original and does not reproduce Ensoniq's recordings.
+//! where it expects it. The audio holds no recordings of Ensoniq's. It imitates
+//! the originals, with settings that were fitted to wavetables of them.
 
 use std::collections::BTreeMap;
 use std::f32::consts::TAU;

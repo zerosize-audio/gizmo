@@ -9,6 +9,6 @@ https://github.com/zerosize-audio/gizmo#get-the-os
 
 LICENSES
 Gizmo's source is MIT (LICENSE): https://github.com/zerosize-audio/gizmo
-Gizmo.vst3 contains VST3 bindings under the GPL, so that file as a whole is
-under the GPL 3 (GPL-3.0.txt). Its source is at the address above, under the tag
-of this version. THIRD-PARTY.txt lists everything else that is built in.
+Both plugins contain VST3 bindings under the GPL, so as built files they are
+under the GPL 3 as a whole (GPL-3.0.txt). The source is at the address above,
+under the tag of this version. THIRD-PARTY.txt lists what else is built in.

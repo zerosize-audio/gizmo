@@ -181,7 +181,7 @@ things can fill the zones:
 
 | Source | What it is |
 |---|---|
-| Built-in | Newly generated audio (CC0 1.0). `shapes.rs` holds a small patch per wave for one additive generator: brightness, loudness and resonance along the frames, irregular partials that jump or blend, rhythm, or one tone swept within each frame |
+| Built-in | Newly generated audio, without Ensoniq's recordings; its settings were fitted to wavetables of the instrument. `shapes.rs` holds a small patch per wave for one additive generator: brightness, loudness and resonance along the frames, irregular partials that jump or blend, rhythm, or one tone swept within each frame |
 | Wavetables | A set of tables for the Vital synthesizer that the user downloads (`tables.rs`) |
 | Dump | The ROM of the user's own instrument |
 | WAV files | In place of any single wave |
