@@ -87,7 +87,7 @@ sudo apt install libgl-dev libx11-xcb-dev libxcb-icccm4-dev libxcb-dri2-0-dev li
 
 Then copy the plugins to your plugin folders, `~/.vst3` and `~/.clap` on Linux. On macOS, `bundle-universal` builds for both kinds of Mac.
 
-Pushing a tag such as `v0.1.0` builds all three systems and publishes the release, with the notes from `docs/releases`.
+To release, set the version in `Cargo.toml` and push notes for it in `docs/releases` to `main`. GitHub then builds all three systems, tags the commit and publishes the release.
 
 The tests that need the OS are skipped unless they find it:
 

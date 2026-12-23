@@ -1,31 +1,47 @@
-# A pushed tag such as v0.1.0 becomes a release once every platform has been
-# built. Its notes are in docs/releases, and versions below 1.0 are pre-releases.
+# Notes in docs/releases for the version in Cargo.toml, pushed to main, become a
+# release once every platform has been built. That tags the commit too. A version
+# that has a tag is left alone. Versions below 1.0 are pre-releases.
 name: Release
 on:
   push:
-    tags: ["v*"]
+    branches: [main]
+    paths: ["docs/releases/**"]
+  # To try again by hand.
+  workflow_dispatch:
+concurrency: release
 permissions:
   contents: read
 jobs:
   check:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.new }}
     steps:
       - uses: actions/checkout@v5
-      - run: |
+      - id: version
+        run: |
           version=$(cargo metadata --locked --no-deps --format-version 1 | jq -r '.packages[] | select(.name == "gizmo-plugin").version')
-          test "$GITHUB_REF_NAME" = "v$version"
-          test -s "docs/releases/$version.md"
           factory/scripts/audit_clean_repo.sh
+          tags=$(git ls-remote --tags origin "refs/tags/v$version")
+          if [ -n "$tags" ]; then
+            echo "v$version is out already"
+          else
+            test -s "docs/releases/$version.md"
+            echo "new=$version" >> "$GITHUB_OUTPUT"
+          fi
   bundle:
     needs: check
+    if: needs.check.outputs.version
     uses: ./.github/workflows/bundle.yml
   publish:
-    needs: bundle
+    needs: [check, bundle]
     runs-on: ubuntu-latest
     permissions:
       contents: write
     env:
       GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ needs.check.outputs.version }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/download-artifact@v4
@@ -33,8 +49,7 @@ jobs:
           name: dist
           path: dist
       - run: |
-          version=${GITHUB_REF_NAME#v}
           pre=
-          case "$version" in 0.* | *-*) pre=--prerelease ;; esac
-          gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --title "Gizmo $version" \
-            --notes-file "docs/releases/$version.md" $pre
+          case "$VERSION" in 0.* | *-*) pre=--prerelease ;; esac
+          gh release create "v$VERSION" dist/* --target "$GITHUB_SHA" --title "Gizmo $VERSION" \
+            --notes-file "docs/releases/$VERSION.md" $pre
