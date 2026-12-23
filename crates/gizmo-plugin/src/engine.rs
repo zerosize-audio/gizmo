@@ -23,6 +23,7 @@ use gizmo_core::settings::{BASE_CHANNEL, SETTINGS};
 use rtrb::{Consumer, Producer, RingBuffer};
 use serde::{Deserialize, Serialize};
 
+use crate::banks::OWN_PRESETS;
 use crate::files::{Settings, Store};
 use crate::patch::{Patch, Target};
 
@@ -93,7 +94,8 @@ pub struct View {
     pub message: Option<String>,
     /// Waits for the worker to become a project's state.
     restore: Option<Project>,
-    sysex: Option<Vec<u8>>,
+    /// The dump the preset came from, unless it is one of the instrument's.
+    pub sysex: Option<Arc<Vec<u8>>>,
 }
 
 pub enum Control {
@@ -105,8 +107,11 @@ pub enum Control {
     Midi([u8; 3]),
     Button(u8, bool),
     Knob(usize, u16),
-    Import(PathBuf),
+    /// Play a preset dump. It takes the place of the edited preset and is stored nowhere.
+    Load(Arc<Vec<u8>>),
     Export(PathBuf),
+    /// Write a bank of the instrument, 0 or 1, as one file.
+    ExportBank(u8, PathBuf),
     Panic,
 }
 
@@ -271,7 +276,7 @@ impl Shared {
         if !patch.reachable_from(&view.patch) {
             let project = Project {
                 patch: Some(patch.clone()),
-                sysex: view.sysex.clone(),
+                sysex: view.sysex.as_deref().cloned(),
             };
             drop(view);
             return self.restore(project);
@@ -302,7 +307,7 @@ impl Shared {
         // Until the worker gets to it, the project to restore is the state.
         view.restore.clone().unwrap_or_else(|| Project {
             patch: (!view.patch.settings.is_empty()).then(|| view.patch.clone()),
-            sysex: view.sysex.clone(),
+            sysex: view.sysex.as_deref().cloned(),
         })
     }
 
@@ -473,6 +478,8 @@ struct Output {
     muted: bool,
     /// The host takes no audio at the moment.
     idle: bool,
+    /// The host has sent a program change.
+    chosen: bool,
     busy: Duration,
     rendered: u64,
 }
@@ -508,6 +515,8 @@ impl Output {
             && e.at < self.produced + CHUNK as u64
         {
             let _ = self.midi.pop();
+            let base = self.shared.base_channel.load(Relaxed);
+            self.chosen |= e.data[0] == 0xC0 | base;
             m.midi(&e.data[..usize::from(e.len)]);
         }
         let turned = self.shared.turned.swap(0, Acquire);
@@ -587,6 +596,7 @@ impl Worker {
                 clock: 0,
                 muted: false,
                 idle: false,
+                chosen: false,
                 busy: Duration::ZERO,
                 rendered: 0,
             },
@@ -719,7 +729,7 @@ impl Worker {
         {
             let mut view = self.shared.view();
             view.reference = now.clone();
-            view.sysex.clone_from(&project.sysex);
+            view.sysex = project.sysex.clone().map(Arc::new);
             view.pending.clear();
         }
         if let Some(patch) = &project.patch {
@@ -744,7 +754,11 @@ impl Worker {
             Control::Boot(_) => {}
             Control::Restore => self.restore(),
             Control::Preset(n) => {
-                self.shared.view().pending.clear();
+                {
+                    let mut view = self.shared.view();
+                    view.pending.clear();
+                    view.sysex = None;
+                }
                 self.early = (!m.takes_effects()).then_some(n);
                 load(m, &mut self.out, n);
                 self.known = None;
@@ -760,29 +774,40 @@ impl Worker {
             }
             Control::Button(n, down) => m.button(n, down),
             Control::Knob(n, position) => m.knob(n, position),
-            Control::Import(path) => match fs::read(&path) {
-                Ok(bytes) => {
-                    let sysex = extract(&bytes);
-                    if sysex.is_empty() {
-                        return self.shared.say("No Fizmo preset in this file");
-                    }
-                    self.shared.view().pending.clear();
-                    self.early = None;
-                    receive(m, &mut self.out, &sysex);
-                    self.known = None;
-                    self.publish();
-                    let mut view = self.shared.view();
-                    view.message = Some(format!("Received {}", view.patch.name));
-                    view.sysex = Some(sysex);
-                }
-                Err(e) => self.shared.say(format!("Cannot read the file: {e}")),
-            },
+            Control::Load(sysex) => {
+                self.shared.view().pending.clear();
+                self.early = None;
+                // MIDI would take over a second for it. So the notes end, and the
+                // instrument takes it in at full speed while nothing is heard.
+                silence(m, self.shared.base_channel.load(Relaxed));
+                self.out.advance(m, ms(30));
+                self.out.mute(true);
+                receive(m, &mut self.out, &sysex);
+                self.out.mute(false);
+                self.known = None;
+                self.publish();
+                self.shared.view().sysex = Some(sysex);
+            }
             Control::Export(path) => {
                 // On a copy and beside the audio; this takes a few seconds of
                 // the instrument's time.
                 let (copy, shared) = (m.clone(), Arc::clone(&self.shared));
                 thread::spawn(move || {
                     shared.say(match copy.export() {
+                        Some(sysex) => match fs::write(&path, sysex) {
+                            Ok(()) => format!("Saved {}", path.display()),
+                            Err(e) => format!("Cannot write the file: {e}"),
+                        },
+                        None => "The instrument sent no dump".into(),
+                    });
+                });
+            }
+            Control::ExportBank(bank, path) => {
+                let base = self.shared.base_channel.load(Relaxed);
+                let (copy, shared) = (m.clone(), Arc::clone(&self.shared));
+                shared.say("Writing the bank...");
+                thread::spawn(move || {
+                    shared.say(match export_bank(&copy, base, bank) {
                         Some(sysex) => match fs::write(&path, sysex) {
                             Ok(()) => format!("Saved {}", path.display()),
                             Err(e) => format!("Cannot write the file: {e}"),
@@ -802,8 +827,9 @@ impl Worker {
     fn publish(&mut self) {
         let Some(m) = &mut self.machine else { return };
         self.due = self.out.clock + ms(20) as u64;
-        if self.known.is_some_and(|k| k != m.preset()) {
-            // Somebody chose another preset, by MIDI or on the panel.
+        let chosen = std::mem::take(&mut self.out.chosen);
+        if chosen || self.known.is_some_and(|k| k != m.preset()) {
+            // Somebody chose a preset, by MIDI or on the panel.
             self.shared.view().sysex = None;
             self.out.advance(m, LOADED);
             self.known = None;
@@ -865,24 +891,44 @@ fn settle(m: &mut Machine, out: &mut Output) {
 
 fn receive(m: &mut Machine, out: &mut Output, sysex: &[u8]) {
     settle(m, out);
-    m.midi(sysex);
+    // The instrument only takes what is addressed to its own SysEx ID.
+    let id = SETTINGS.iter().find(|s| s.name == "SysEx ID");
+    let id = id.map_or(0, |s| m.setting(s) as u8 & 0x7F);
+    let mut sysex = sysex.to_vec();
+    if let Some(to) = sysex.get_mut(4) {
+        *to = id;
+    }
+    m.midi(&sysex);
     // 14.2 samples a byte on the wire.
     out.advance(m, sysex.len() * 15 + ms(300));
 }
 
-/// The Fizmo messages in a file, leaving out anything else, OS updates in
-/// particular.
-fn extract(file: &[u8]) -> Vec<u8> {
-    let starts = |f: &[u8]| f.starts_with(&[0xF0, 0x0F, 0x11, 0x01]) && f.get(5) == Some(&2);
-    (0..file.len())
-        .filter(|&i| starts(&file[i..]))
-        .filter_map(|i| {
-            let len = file[i + 1..].iter().position(|b| b & 0x80 != 0)?;
-            (file[i + 1 + len] == 0xF7).then(|| &file[i..=i + 1 + len])
-        })
-        .flatten()
-        .copied()
-        .collect()
+/// Dumps of all presets in a bank, made on copies of the instrument.
+fn export_bank(m: &Machine, base: u8, bank: u8) -> Option<Vec<u8>> {
+    let first = bank * OWN_PRESETS as u8;
+    let half = |from: u8| {
+        let mut m = m.clone();
+        let mut sysex = vec![];
+        for n in from..from + OWN_PRESETS as u8 / 2 {
+            m.midi(&[0xC0 | base, n]);
+            m.skip(ms(400));
+            for _ in 0..30 {
+                if m.takes_effects() {
+                    break;
+                }
+                m.skip(ms(50));
+            }
+            sysex.extend(m.export()?);
+        }
+        Some(sysex)
+    };
+    // Two at a time: quicker, and the sound keeps the other cores.
+    thread::scope(|s| {
+        let rest = s.spawn(|| half(first + OWN_PRESETS as u8 / 2));
+        let mut all = half(first)?;
+        all.extend(rest.join().ok()??);
+        Some(all)
+    })
 }
 
 /// Makes one edit the way the instrument allows and waits until it is in.
@@ -930,16 +976,6 @@ fn apply(m: &mut Machine, out: &mut Output, t: Target, value: i16) {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn only_preset_dumps_are_taken_from_a_file() {
-        let dump = [0xF0, 0x0F, 0x11, 1, 0, 2, 0x17, 5, 0xF7];
-        let update = [0xF0, 0x0F, 0x11, 1, 0, 0x17, 1, 0xF7];
-        let other = [0xF0, 0x41, 1, 2, 0xF7];
-        let file = [&other[..], &update, &dump, &[0x90, 1, 2], &dump, &dump[..5]].concat();
-        assert_eq!(extract(&file), [dump, dump].concat());
-        assert!(extract(&update).is_empty());
-    }
 
     #[test]
     fn the_analyzer_ring_returns_the_latest_frames_in_order() {

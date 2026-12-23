@@ -289,7 +289,14 @@ that lost is put back in `tables.rs`, each step checked against the recorded not
   with the sample they are due at. A test counts its memory requests: zero.
 - Edits go through NRPN, knobs and buttons ([SYSEX_MAP.md](SYSEX_MAP.md)); the editor shows
   what it then reads back from the instrument's RAM.
-- A project keeps the preset number, every edited value and the last imported SysEx.
+- A project keeps the preset number, every edited value and the dump of the preset, if it
+  came from an imported bank.
+- Imported banks are files of preset dumps in the data folder (`banks/bank-<n>.syx`);
+  `banks/library.json` holds the names and the order (`banks.rs`). A preset from a bank goes
+  into the edit buffer as SysEx, the way a Fizmo takes it, and nothing is stored in the flash.
+  The notes end and the output is muted meanwhile, so that the instrument can take it in at
+  full speed. Banks of the instrument are exported by choosing and dumping each preset on
+  copies of it.
 
 ## Speed
 

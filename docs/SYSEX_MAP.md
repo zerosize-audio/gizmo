@@ -76,7 +76,11 @@ Ensoniq's header is `F0 0F 11 01 <device>`. Gizmo never builds a dump itself.
 Export presses Save and then MIDI Dump on a copy of the running instrument and
 records what the OS sends. Import plays the file into the MIDI input. The OS update uses
 the same header with block type 0x17: address, length, data and checksum.
-**The layout inside a preset dump has not been decoded**; it is passed on as is.
+**Most of the layout inside a preset dump has not been decoded**; it is passed on as is. Known
+is the name, 16 characters from byte 24 on: each four characters are a big-endian word of 32
+bits, sent as five groups of seven bits, the lowest first. A dump does not say which preset it
+is, so a file of several has no numbers but its order. The instrument only takes dumps
+addressed to its own SysEx ID; Gizmo puts that in when it sends one.
 
 ## Oscillator parameters
 

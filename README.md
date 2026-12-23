@@ -38,7 +38,7 @@ Pick what to use at the top of the page and click **LOAD ROM**, which restarts t
 
 HOME has the preset, a RANDOM button that rolls a new patch from the current one (with an amount, a scope and an undo), and eight knobs: F, I, Z, M, O, mod wheel, pressure and volume. All eight are host parameters you can automate.
 
-WAVE, FILTER, ENV, MOD and MIX edit both oscillators of all four sounds, FX the insert effect and the reverb, ARP the arpeggiator. PRESETS lists all 64, with yours in place of the factory's once you save over one. Double-click a value to type it, Alt-click to go back to the preset's.
+WAVE, FILTER, ENV, MOD and MIX edit both oscillators of all four sounds, FX the insert effect and the reverb, ARP the arpeggiator. Double-click a value to type it, Alt-click to go back to the preset's.
 
 ![The ENV page](docs/screenshots/env.png)
 
@@ -58,9 +58,14 @@ The vocoder presets need audio coming in, and Gizmo has a stereo sidechain input
 
 ## Presets and projects
 
-- Your DAW project keeps the preset number, every value you edited and the last SysEx you imported.
+![The PRESETS page](docs/screenshots/presets.png)
+
+- PRESETS lists the presets of a bank. **FIZMO 1** and **FIZMO 2** are the instrument's own 64, with yours in place of the factory's once you save over one.
+- **IMPORT .SYX** adds banks from files, several at a time if you like. Each file becomes a bank of its own, named after it, and never replaces one you have. A file with a single preset goes to the bank SINGLES and plays at once.
+- **MANAGE** opens, renames, moves, exports and removes banks. Your imports are deleted for good, the instrument's banks can be put back. The arrows on HOME go through all banks in your order.
+- **EXPORT .SYX** writes the current preset with your edits as a SysEx file, or a whole bank under MANAGE.
+- Your DAW project keeps the preset, also one from an imported bank, and every value you edited. Removing the bank doesn't change the project.
 - **SAVE** on the PANEL page, pressed twice, stores the preset the way the hardware does. It goes into the data folder, so every project sees it.
-- SETUP → **IMPORT .SYX** and **EXPORT .SYX** exchange presets as SysEx files.
 
 ## Good to know
 

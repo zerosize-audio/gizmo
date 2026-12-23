@@ -5,6 +5,7 @@
 
 mod analyzer;
 mod pages;
+mod pages_banks;
 mod pages_files;
 mod pages_panel;
 
@@ -131,6 +132,7 @@ pub struct Gui {
     patch: Patch,
     reference: Patch,
     names: Vec<String>,
+    browser: pages_banks::Browser,
     panel: Option<PanelView>,
     rom: String,
     message: Option<String>,
@@ -179,6 +181,7 @@ impl Gui {
             patch: Patch::default(),
             reference: Patch::default(),
             names: vec![],
+            browser: pages_banks::Browser::default(),
             panel: None,
             rom: String::new(),
             message: None,
@@ -212,7 +215,10 @@ impl Gui {
         self.panel.clone_from(&view.panel);
         self.rom.clone_from(&view.rom);
         self.message.clone_from(&view.message);
+        let dump = view.sysex.clone();
         drop(view);
+        self.browser
+            .sync(&self.shared.store, self.patch.preset, dump.as_ref());
         if let Some(sound) = self.patch.sounds.get(self.sound)
             && sound.osc[self.osc].values.is_empty()
         {
@@ -294,7 +300,7 @@ impl Gui {
     fn header(&mut self, ui: &mut Ui) {
         let status = self.status_line(ui.input(|i| i.time));
         let running = self.ready();
-        let program = format!("P{:02}", self.patch.preset + 1);
+        let program = format!("P{}", self.browser.label().1);
         let voices = self.shared.voices.load(Relaxed).to_string();
         let color = if running { SKIN.ink_2() } else { SKIN.accent };
         let header = Header::new("GIZMO").status(&status).status_color(color);

@@ -6,8 +6,9 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering::Relaxed;
 use std::time::{Duration, Instant};
 
+use gizmo_plugin::banks::{Id, parse};
 use gizmo_plugin::editor::{Headless, Page};
-use gizmo_plugin::engine::{Engine, Shared, Status};
+use gizmo_plugin::engine::{Control, Engine, Shared, Status};
 use gizmo_plugin::files::{Settings, Store};
 use gizmo_plugin::params::GizmoParams;
 use gizmo_plugin::patch::{Patch, Target};
@@ -208,4 +209,130 @@ fn random_can_be_undone() {
     rig.events(vec![]);
     rig.click(pos2(1118.0, 222.0), Modifiers::NONE);
     rig.until("undone", |r| changed(r) == 0);
+}
+
+const HERE: Modifiers = Modifiers::NONE;
+const MANAGE: Pos2 = pos2(574.0, 112.0);
+/// The buttons for a bank, left and right in two rows.
+const RENAME: Pos2 = pos2(1146.0, 235.0);
+const REMOVE: Pos2 = pos2(1146.0, 290.0);
+/// The arrow of the third bank.
+const MOVE_UP: Pos2 = pos2(772.0, 296.0);
+/// Where a removal is confirmed.
+const CONFIRM: Pos2 = pos2(970.0, 316.0);
+
+impl Rig {
+    /// Clicks after a while, not to make a double-click of two.
+    fn click_alone(&mut self, at: Pos2) {
+        for _ in 0..15 {
+            self.events(vec![]);
+        }
+        self.click(at, HERE);
+        self.events(vec![]);
+    }
+
+    fn banks(&self) -> Vec<String> {
+        let banks = self.shared.store.library().banks;
+        banks.into_iter().map(|b| b.name).collect()
+    }
+
+    /// Adds a bank with presets 6 and 31 of the instrument.
+    fn add_bank(&mut self) -> [String; 2] {
+        let mut set = vec![];
+        for n in [5, 30] {
+            let file = self.folder.join(format!("{n}.syx"));
+            self.shared.send(Control::Preset(n));
+            self.play(1.0);
+            self.shared.view().message = None;
+            self.shared.send(Control::Export(file.clone()));
+            self.until("exported", |r| r.shared.view().message.is_some());
+            set.extend(std::fs::read(file).unwrap());
+        }
+        let file = self.folder.join("Set.syx");
+        std::fs::write(&file, &set).unwrap();
+        assert_eq!(
+            self.shared.store.import_banks(&[file]).summary(),
+            "ADDED Set"
+        );
+        let names: Vec<_> = parse(&set).into_iter().map(|d| d.name).collect();
+        names.try_into().unwrap()
+    }
+}
+
+/// Row `i` of the list of banks.
+fn bank_row(i: usize) -> Pos2 {
+    pos2(150.0, 200.0 + 48.0 * i as f32)
+}
+
+#[test]
+fn an_imported_bank_is_opened_and_played() {
+    let Some(mut rig) = Rig::new("play-bank", true) else {
+        return;
+    };
+    let names = rig.add_bank();
+    rig.ui.show(Page::Presets);
+    rig.click_alone(MANAGE);
+    // A double-click opens the bank.
+    rig.click_alone(bank_row(2));
+    rig.click(bank_row(2), HERE);
+    rig.click_alone(pos2(150.0, 196.0));
+    rig.until("loaded", |r| r.shared.view().sysex.is_some());
+    rig.play(0.5);
+    assert_eq!(rig.patch().name.trim(), names[0]);
+    // The arrow on HOME goes to the bank's next preset, then to the first of all.
+    rig.ui.show(Page::Home);
+    let next = pos2(336.0, 176.0);
+    rig.click_alone(next);
+    rig.until("the next one", |r| r.patch().name.trim() == names[1]);
+    rig.events(vec![]);
+    rig.click_alone(next);
+    rig.until("around", |r| r.shared.view().sysex.is_none());
+    rig.play(0.5);
+    assert_eq!(rig.patch().preset, 0);
+}
+
+#[test]
+fn banks_are_renamed_moved_removed_and_restored() {
+    let Some(mut rig) = Rig::new("manage", true) else {
+        return;
+    };
+    rig.add_bank();
+    rig.ui.show(Page::Presets);
+    rig.click_alone(MANAGE);
+    rig.click_alone(bank_row(2));
+    rig.click_alone(RENAME);
+    rig.type_in(" of mine");
+    rig.events(vec![]);
+    assert_eq!(rig.banks(), ["FIZMO 1", "FIZMO 2", "Set of mine"]);
+
+    // The arrow up stands left of the row's end.
+    rig.click_alone(MOVE_UP);
+    assert_eq!(rig.banks(), ["FIZMO 1", "Set of mine", "FIZMO 2"]);
+
+    // Escape keeps the bank; the button deletes its file.
+    rig.click_alone(REMOVE);
+    let escape = |pressed| Event::Key {
+        key: Key::Escape,
+        physical_key: None,
+        pressed,
+        repeat: false,
+        modifiers: HERE,
+    };
+    rig.events(vec![escape(true)]);
+    rig.events(vec![escape(false)]);
+    rig.click_alone(CONFIRM);
+    assert_eq!(rig.banks().len(), 3);
+    rig.click_alone(REMOVE);
+    rig.click_alone(CONFIRM);
+    assert_eq!(rig.banks(), ["FIZMO 1", "FIZMO 2"]);
+    let files = std::fs::read_dir(rig.folder.join("banks")).unwrap();
+    assert_eq!(files.count(), 1, "only the index is left");
+
+    // One of the instrument's comes back.
+    rig.click_alone(bank_row(0));
+    rig.click_alone(REMOVE);
+    rig.click_alone(CONFIRM);
+    assert_eq!(rig.banks(), ["FIZMO 2"]);
+    rig.click_alone(pos2(1100.0, 390.0));
+    assert_eq!(rig.shared.store.library().banks[0].id, Id::Own(0));
 }

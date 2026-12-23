@@ -1,6 +1,7 @@
 //! Gizmo runs the Ensoniq Fizmo's own operating system, supplied by the user,
 //! on emulated hardware and offers it as a CLAP and VST3 instrument.
 
+pub mod banks;
 pub mod bg3d;
 pub mod editor;
 pub mod engine;

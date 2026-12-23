@@ -8,9 +8,10 @@ use nih_plug::prelude::ParamSetter;
 use nih_plug_egui::egui::{Rect, Ui, pos2};
 use zerosize_ui::{
     AmountSlider, Button, ChainHit, DotGraph, Icon, Label, Node, NodeState, Numeral, Segment,
-    SignalChain, Step, TableRow, Type, patch_stepper, rule,
+    SignalChain, Type, rule,
 };
 
+use super::pages_banks::changed;
 use super::{Gui, LEFT, Page, RIGHT, area, at};
 use crate::params::REST;
 use crate::patch::{Scope, Target};
@@ -25,25 +26,9 @@ fn wave_name(n: i16) -> &'static str {
 
 impl Gui {
     pub(super) fn home(&mut self, ui: &mut Ui, setter: Option<&ParamSetter>) {
-        let number = format!("{:02}", self.patch.preset + 1);
-        let bank = if self.patch.preset < 32 { 1 } else { 2 };
-        at(ui, area(LEFT + 60.0, 92.0, 400.0, 20.0), |ui| {
-            ui.add(Label::caption(&format!("BANK {bank} · PRESET")));
-        });
-        let step = at(ui, area(LEFT + 20.0, 112.0, 460.0, 150.0), |ui| {
-            patch_stepper(ui, &number, 128.0)
-        });
-        match step {
-            Some(Step::Next) => self.choose_preset(self.patch.preset + 1),
-            Some(Step::Prev) => self.choose_preset(self.patch.preset + 63),
-            None => {}
-        }
+        self.preset_stepper(ui, LEFT + 20.0, 92.0);
         let changes = self.patch.changes_from(&self.reference).len();
-        let sub = match changes {
-            0 => "AS LOADED".to_owned(),
-            1 => "1 VALUE CHANGED".to_owned(),
-            n => format!("{n} VALUES CHANGED"),
-        };
+        let sub = changed(changes);
         let name = self.patch.name.trim().to_owned();
         at(ui, area(560.0, 96.0, RIGHT - 560.0, 210.0), |ui| {
             ui.spacing_mut().item_spacing.y = 18.0;
@@ -139,37 +124,6 @@ impl Gui {
         for (i, p) in self.params.dials().into_iter().enumerate() {
             let center = pos2(LEFT + span * (i as f32 + 0.5), 725.0);
             Self::dial(ui, center, &format!("E{}", i + 1), p, REST[i], setter);
-        }
-    }
-
-    pub(super) fn presets(&mut self, ui: &mut Ui) {
-        at(ui, area(LEFT, 84.0, 700.0, 60.0), |ui| {
-            ui.add(Label::title("Presets").style(Type::TITLE.sized(36.0)));
-        });
-        const ROW: f32 = 40.0;
-        let width = (RIGHT - LEFT) / 4.0;
-        let columns = [("", 0.0), ("NAME", 44.0)];
-        for i in 0..self.names.len() {
-            let place = area(
-                LEFT + (i / 16) as f32 * width,
-                160.0 + (i % 16) as f32 * ROW,
-                width - 16.0,
-                ROW,
-            );
-            let (number, name) = (format!("{:02}", i + 1), self.names[i].trim());
-            let hit = at(ui, place, |ui| {
-                ui.push_id(i, |ui| {
-                    TableRow::new(&number, &[name], &columns)
-                        .height(ROW)
-                        .style(Type::VALUE_SM)
-                        .selected(i == self.patch.preset)
-                        .show(ui)
-                })
-                .inner
-            });
-            if hit.clicked {
-                self.choose_preset(i);
-            }
         }
     }
 

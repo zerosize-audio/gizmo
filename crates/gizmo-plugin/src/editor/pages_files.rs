@@ -15,21 +15,28 @@ use zerosize_ui::{
 };
 
 use super::{Gui, LEFT, RIGHT, area, at, shown};
+use crate::banks::Id;
 use crate::engine::{Control, Status};
 use crate::files::RomKind;
 use crate::scale;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Pick {
+pub(super) enum Pick {
     Os,
     Dump,
     Tables,
     Wave(usize),
     Import,
     Export,
+    ExportBank(Id),
 }
 
-type Answer = Pin<Box<dyn Future<Output = Option<rfd::FileHandle>> + Send>>;
+type Answer = Pin<Box<dyn Future<Output = Vec<rfd::FileHandle>> + Send>>;
+
+/// A dialog for one file, as one for any number.
+fn one(file: impl Future<Output = Option<rfd::FileHandle>> + Send + 'static) -> Answer {
+    Box::pin(async { file.await.into_iter().collect() })
+}
 
 /// The open file dialog, if any.
 #[derive(Clone, Default)]
@@ -50,7 +57,7 @@ impl Dialog {
         start();
     }
 
-    fn poll(&self) -> Option<(Pick, Option<PathBuf>)> {
+    fn poll(&self) -> Option<(Pick, Vec<PathBuf>)> {
         let mut slot = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         let (pick, answer) = slot.as_mut()?;
         let pick = *pick;
@@ -59,9 +66,10 @@ impl Dialog {
             .poll(&mut Context::from_waker(Waker::noop()))
         {
             Poll::Pending => None,
-            Poll::Ready(file) => {
+            Poll::Ready(files) => {
                 *slot = None;
-                Some((pick, file.map(|f| f.path().to_path_buf())))
+                let paths = files.iter().map(|f| f.path().to_path_buf());
+                Some((pick, paths.collect()))
             }
         }
     }
@@ -75,39 +83,50 @@ impl Dialog {
 }
 
 impl Gui {
-    fn ask(&self, pick: Pick) {
-        let name = format!("{}.syx", self.patch.name.trim());
+    pub(super) fn ask(&self, pick: Pick) {
+        let name = match pick {
+            Pick::ExportBank(id) => self.bank_name(id),
+            _ => self.patch.name.trim(),
+        };
+        // Some systems refuse these in a file name.
+        let name = name.replace(['/', '\\', ':', '*', '?', '"', '<', '>', '|'], "-") + ".syx";
         self.dialog.open(pick, move || {
             let dialog = rfd::AsyncFileDialog::new();
             match pick {
-                Pick::Os => Box::pin(
-                    dialog
-                        .set_title("Fizmo operating system 1.10")
-                        .add_filter("OS file", &["zip", "mid", "img", "bin", "syx"])
-                        .pick_file(),
-                ),
-                Pick::Dump => Box::pin(dialog.set_title("4 MB wave ROM dump").pick_file()),
-                Pick::Tables => Box::pin(
-                    dialog
-                        .set_title("Zip archive of Fizmo wavetables for Vital")
-                        .add_filter("Wavetables", &["zip"])
-                        .pick_file(),
-                ),
-                Pick::Wave(_) => Box::pin(dialog.add_filter("WAV", &["wav"]).pick_file()),
-                Pick::Import => Box::pin(dialog.add_filter("SysEx", &["syx", "mid"]).pick_file()),
-                Pick::Export => Box::pin(
-                    dialog
-                        .add_filter("SysEx", &["syx"])
-                        .set_file_name(name)
-                        .save_file(),
-                ),
+                Pick::Os => one(dialog
+                    .set_title("Fizmo operating system 1.10")
+                    .add_filter("OS file", &["zip", "mid", "img", "bin", "syx"])
+                    .pick_file()),
+                Pick::Dump => one(dialog.set_title("4 MB wave ROM dump").pick_file()),
+                Pick::Tables => one(dialog
+                    .set_title("Zip archive of Fizmo wavetables for Vital")
+                    .add_filter("Wavetables", &["zip"])
+                    .pick_file()),
+                Pick::Wave(_) => one(dialog.add_filter("WAV", &["wav"]).pick_file()),
+                Pick::Import => {
+                    let dialog = dialog
+                        .set_title("Fizmo presets")
+                        .add_filter("SysEx", &["syx", "mid"]);
+                    let files = dialog.pick_files();
+                    Box::pin(async { files.await.unwrap_or_default() })
+                }
+                Pick::Export | Pick::ExportBank(_) => one(dialog
+                    .add_filter("SysEx", &["syx"])
+                    .set_file_name(name)
+                    .save_file()),
             }
         });
     }
 
     pub(super) fn poll_dialog(&mut self, ctx: &egui::Context) {
-        if let Some((pick, Some(path))) = self.dialog.poll() {
-            self.picked(pick, path);
+        if let Some((pick, mut paths)) = self.dialog.poll() {
+            if pick == Pick::Import {
+                if !paths.is_empty() {
+                    self.import_presets(&paths);
+                }
+            } else if let Some(path) = paths.pop() {
+                self.picked(pick, path);
+            }
         }
         if self.dialog.is_open() {
             ctx.request_repaint_after(Duration::from_millis(80));
@@ -131,10 +150,9 @@ impl Gui {
                 self.settings.rom = RomKind::Custom;
                 self.save_settings();
             }),
-            Pick::Import => {
-                self.shared.send(Control::Import(path));
-                Ok(())
-            }
+            // These may be several files.
+            Pick::Import => Ok(()),
+            Pick::ExportBank(id) => self.export_bank(id, path),
             Pick::Export => {
                 self.shared.send(Control::Export(path));
                 Ok(())
@@ -157,7 +175,7 @@ impl Gui {
         self.shared.send(Control::Boot(self.settings.clone()));
     }
 
-    fn message_line(&self, ui: &mut Ui, y: f32) {
+    pub(super) fn message_line(&self, ui: &mut Ui, y: f32) {
         if let Some(text) = &self.message {
             at(ui, area(LEFT, y, RIGHT - LEFT, 24.0), |ui| {
                 ui.add(Label::caption(text).accent());
@@ -354,7 +372,7 @@ impl Gui {
             self.boot();
         }
 
-        label(ui, 285.0, "PRESET FILE");
+        label(ui, 285.0, "PRESET FILES");
         let ready = self.ready();
         at(ui, row(285.0), |ui| {
             ui.horizontal(|ui| {
@@ -454,8 +472,8 @@ impl Gui {
         at(ui, area(LEFT, 690.0, 900.0, 80.0), |ui| {
             zerosize_ui::note(
                 ui,
-                "The preset, all edits and the last imported SysEx are saved with the project. The \
-                 OS, wave ROM and saved presets belong to this computer. Ensoniq and Fizmo are \
+                "The preset and all edits are saved with the project. The OS, wave ROM, saved \
+                 presets and imported banks belong to this computer. Ensoniq and Fizmo are \
                  names of their owners, who have no part in this plugin.",
             );
         });

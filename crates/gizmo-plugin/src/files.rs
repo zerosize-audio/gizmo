@@ -105,7 +105,7 @@ impl Store {
         self.dir.join("fizmo-os.bin")
     }
 
-    fn write(&self, path: &Path, bytes: &[u8]) -> Result<(), String> {
+    pub(crate) fn write(&self, path: &Path, bytes: &[u8]) -> Result<(), String> {
         // Through a second file, so that a crash cannot leave half of one.
         let part = path.with_extension("part");
         let folder = path.parent().unwrap_or(&self.dir);

@@ -7,6 +7,7 @@ use std::sync::atomic::Ordering::Relaxed;
 use std::time::{Duration, Instant};
 
 use gizmo_core::settings::{EFFECT, FX_MIX, SETTINGS, TEMPO, VARIATION};
+use gizmo_plugin::banks::parse;
 use gizmo_plugin::engine::{Control, Engine, MidiEvent, Shared, Status};
 use gizmo_plugin::files::{Settings, Store};
 use gizmo_plugin::patch::{Patch, Rng, Scope, Target};
@@ -266,10 +267,13 @@ fn presets_travel_as_sysex_files_and_save_survives_a_restart() {
 
     rig.shared.send(Control::Preset(30));
     rig.play(0.5);
-    rig.shared.send(Control::Import(file));
+    let dump = Arc::new(std::fs::read(file).unwrap());
+    rig.shared.send(Control::Load(Arc::clone(&dump)));
     rig.play(1.0);
     rig.until("imported", |s| s.view().patch.name == edited.name);
     assert_eq!(rig.patch().get(cutoff), 23);
+    assert_eq!(rig.shared.project().sysex.as_ref(), Some(&*dump));
+    assert_eq!(rig.reference(), rig.patch());
 
     // Save on the panel, into preset 31.
     for down in [true, false, true, false] {
@@ -282,6 +286,68 @@ fn presets_travel_as_sysex_files_and_save_survives_a_restart() {
     std::thread::sleep(Duration::from_millis(50));
     rig.until("running again", |s| s.status() == Status::Running);
     assert_eq!(rig.shared.view().names[30], edited.name);
+}
+
+/// A preset of the instrument chosen after one from a bank is what a project keeps, also
+/// when the host chooses the one whose place the dump had taken.
+#[test]
+fn choosing_a_preset_ends_a_loaded_dump() {
+    let Some(mut rig) = Rig::new("choose") else {
+        return;
+    };
+    let file = rig.folder.join("out.syx");
+    rig.shared.send(Control::Preset(5));
+    rig.play(1.0);
+    rig.shared.send(Control::Export(file.clone()));
+    rig.until("exported", |s| s.view().message.is_some());
+    let name = rig.patch().name;
+    let mut dump = std::fs::read(file).unwrap();
+    // Dumps of an instrument with another SysEx ID are taken too.
+    dump[4] = 9;
+    let dump = Arc::new(dump);
+    for by_host in [false, true] {
+        rig.shared.send(Control::Preset(30));
+        rig.play(1.0);
+        let own = rig.patch().name;
+        assert_ne!(own, name);
+        rig.shared.send(Control::Load(Arc::clone(&dump)));
+        rig.until("loaded", |s| s.view().sysex.is_some());
+        rig.play(0.5);
+        assert_eq!(rig.patch().name, name);
+        if by_host {
+            rig.note(0xC0, 0);
+        } else {
+            rig.shared.send(Control::Preset(30));
+        }
+        rig.until("chosen", |s| s.view().sysex.is_none());
+        rig.play(0.5);
+        assert_eq!(rig.patch().name == own, !by_host);
+    }
+}
+
+#[test]
+fn a_bank_of_the_instrument_is_written_as_one_file() {
+    let Some(mut rig) = Rig::new("bank") else {
+        return;
+    };
+    let file = rig.folder.join("bank.syx");
+    rig.shared.send(Control::ExportBank(1, file.clone()));
+    let start = Instant::now();
+    while !file.exists() {
+        assert!(start.elapsed() < Duration::from_secs(60));
+        rig.play(0.01);
+    }
+    std::thread::sleep(Duration::from_millis(50));
+    println!("bank written in {:?}", start.elapsed());
+    let names: Vec<_> = parse(&std::fs::read(file).unwrap())
+        .into_iter()
+        .map(|d| d.name)
+        .collect();
+    let own: Vec<_> = rig.shared.view().names[32..]
+        .iter()
+        .map(|n| n.trim().to_owned())
+        .collect();
+    assert_eq!(names, own);
 }
 
 #[test]
