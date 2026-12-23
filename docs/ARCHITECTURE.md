@@ -63,10 +63,10 @@ velocity 127):
 | Preset | Real Fizmo | With the wavetables | Built-in wave ROM |
 |---|---:|---:|---:|
 | 60 CozmicPad | -3.9 | -4.0 | -4.0 |
-| 57 Organs | -9.0 | -9.0 | -8.9 |
+| 57 Organs | -9.0 | -9.0 | -9.0 |
 | 34 AtomicSplashDown | -2.1 | -2.2 | -2.1 |
 | 46 NorthHunting Pad | -6.2 | -5.5 | -5.5 |
-| 56 Jim's Interupt | -1.4 | -1.2 | -1.1 |
+| 56 Jim's Interupt | -1.4 | -1.2 | -1.2 |
 
 What is left with the wavetables:
 
@@ -230,7 +230,7 @@ the generated wave is nearer to its original than to any other.
 | Matched in dB | 0.59 | 27 of 54 | 0.36 | 63 of 64 |
 | Matched in character | 0.33 | 54 of 54 | 0.28 | 63 of 64 |
 | With modes, pulses and a last harmonic | 0.13 | 54 of 54 | 0.13 | 64 of 64 |
-| With the signs of the partials | 0.12 | 54 of 54 | 0.07 | 64 of 64 |
+| With the signs of the partials | 0.11 | 54 of 54 | 0.07 | 64 of 64 |
 
 The columns for waves are at a pitch, speed and direction that the search did not use. The
 presets went through the whole emulator, against the wavetables. Least alike are
