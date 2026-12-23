@@ -528,7 +528,7 @@ fn quiet_path(samples: &[f32], len: usize, reach: usize, effort: f32) -> (Vec<f3
     let rows = samples.len() / CYCLE;
     let mut cost = vec![0.0f32; len];
     let mut moves = Vec::with_capacity(rows * len);
-    for cycle in samples.chunks_exact(CYCLE) {
+    for cycle in samples.as_chunks::<CYCLE>().0 {
         let mean = cycle.iter().sum::<f32>() / CYCLE as f32;
         let power = cycle.iter().map(|x| (x - mean).powi(2)).sum::<f32>() / CYCLE as f32;
         let scale = if power < 1e-10 { 0.0 } else { 1.0 / power };

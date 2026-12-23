@@ -1,0 +1,97 @@
+# Builds the plugins for macOS, Windows and Linux, loads each once and packs
+# them with the licenses. CI and the release both use it.
+name: Bundle
+on:
+  workflow_call:
+permissions:
+  contents: read
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macOS-universal
+            os: macos-latest
+            command: bundle-universal
+          - name: Windows-x64
+            os: windows-latest
+            command: bundle
+            # So that it needs no Visual C++ runtime.
+            rustflags: -C target-feature=+crt-static
+          - name: Linux-x64
+            # The older system, so that the plugins load on more of them.
+            os: ubuntu-22.04
+            command: bundle
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "11.0"
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+      - if: runner.os == 'Linux'
+        run: >-
+          sudo apt-get update && sudo apt-get install -y libgl-dev libx11-xcb-dev
+          libxcb-icccm4-dev libxcb-dri2-0-dev libxkbcommon-x11-dev libxcursor-dev libwayland-dev
+          libegl1 libgl1-mesa-dri
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - if: runner.os == 'macOS'
+        run: rustup target add x86_64-apple-darwin aarch64-apple-darwin
+      - if: matrix.rustflags
+        run: echo "RUSTFLAGS=${{ matrix.rustflags }}" >> "$GITHUB_ENV"
+      # Linux is tested by CI. Without the operating system the tests that
+      # need it are skipped.
+      - if: runner.os != 'Linux'
+        run: cargo test --workspace --release --locked
+      - run: cargo xtask ${{ matrix.command }} gizmo-plugin --release --locked
+      - if: runner.os == 'macOS'
+        run: |
+          for bundle in target/bundled/Gizmo.vst3 target/bundled/Gizmo.clap; do
+            lipo "$bundle/Contents/MacOS/Gizmo" -verify_arch x86_64 arm64
+            codesign --verify --strict "$bundle"
+          done
+      - run: python3 .github/load_bundles.py target/bundled || python .github/load_bundles.py target/bundled
+        if: runner.os == 'Windows'
+      - run: python3 .github/load_bundles.py target/bundled
+        if: runner.os != 'Windows'
+      - name: Pack
+        run: |
+          mkdir -p "pack/Gizmo" && cp -R target/bundled/Gizmo.vst3 target/bundled/Gizmo.clap pack/Gizmo/
+          cp ".github/install/${{ matrix.name }}.txt" pack/Gizmo/INSTALL.txt
+          tar -C pack -cf "Gizmo-${{ matrix.name }}.tar" Gizmo
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Gizmo-${{ matrix.name }}
+          path: Gizmo-${{ matrix.name }}.tar
+          if-no-files-found: error
+
+  pack:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: actions/download-artifact@v4
+        with:
+          path: built
+          merge-multiple: true
+      - run: |
+          version=$(cargo metadata --locked --no-deps --format-version 1 | jq -r '.packages[] | select(.name == "gizmo-plugin").version')
+          python3 .github/licenses.py THIRD-PARTY.txt
+          mkdir dist
+          for tar in built/*.tar; do
+            name=$(basename "$tar" .tar)
+            rm -rf Gizmo && tar -xf "$tar"
+            cp LICENSE THIRD-PARTY.txt Gizmo/
+            cp /usr/share/common-licenses/GPL-3 Gizmo/GPL-3.0.txt
+            zip -qry "dist/Gizmo-$version-${name#Gizmo-}.zip" Gizmo
+          done
+          cd dist && sha256sum *.zip | tee SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist
+          if-no-files-found: error

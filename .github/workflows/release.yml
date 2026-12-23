@@ -1,0 +1,40 @@
+# A pushed tag such as v0.1.0 becomes a release once every platform has been
+# built. Its notes are in docs/releases, and versions below 1.0 are pre-releases.
+name: Release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          version=$(cargo metadata --locked --no-deps --format-version 1 | jq -r '.packages[] | select(.name == "gizmo-plugin").version')
+          test "$GITHUB_REF_NAME" = "v$version"
+          test -s "docs/releases/$version.md"
+          factory/scripts/audit_clean_repo.sh
+  bundle:
+    needs: check
+    uses: ./.github/workflows/bundle.yml
+  publish:
+    needs: bundle
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist
+      - run: |
+          version=${GITHUB_REF_NAME#v}
+          pre=
+          case "$version" in 0.* | *-*) pre=--prerelease ;; esac
+          gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --title "Gizmo $version" \
+            --notes-file "docs/releases/$version.md" $pre

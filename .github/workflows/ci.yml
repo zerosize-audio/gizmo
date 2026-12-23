@@ -1,7 +1,7 @@
 name: CI
 on:
   push:
-    branches: [main]
+    branches: [main, "dev/**"]
   pull_request:
 permissions:
   contents: read
@@ -9,7 +9,7 @@ jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - run: >-
           sudo apt-get update && sudo apt-get install -y libgl-dev libx11-xcb-dev
           libxcb-icccm4-dev libxcb-dri2-0-dev libxkbcommon-x11-dev libxcursor-dev libwayland-dev
@@ -20,4 +20,5 @@ jobs:
       - run: cargo clippy --workspace --all-targets --release -- -D warnings
       # Without the operating system the tests that need it are skipped.
       - run: cargo test --workspace --release
-      - run: cargo xtask bundle gizmo-plugin --release
+  bundle:
+    uses: ./.github/workflows/bundle.yml

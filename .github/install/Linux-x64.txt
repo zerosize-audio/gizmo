@@ -1,0 +1,14 @@
+GIZMO FOR LINUX, X86-64, GLIBC 2.35 OR NEWER
+
+1. Copy Gizmo.vst3 to ~/.vst3 and Gizmo.clap to ~/.clap. One of them is enough.
+2. Rescan plugins in your host.
+
+Then open Gizmo in your host and click CHOOSE OS FILE. It needs the free Fizmo
+OS 1.10 update, which is not included. The README says where to get it:
+https://github.com/zerosize-audio/gizmo#get-the-os
+
+LICENSES
+Gizmo's source is MIT (LICENSE): https://github.com/zerosize-audio/gizmo
+Gizmo.vst3 contains VST3 bindings under the GPL, so that file as a whole is
+under the GPL 3 (GPL-3.0.txt). Its source is at the address above, under the tag
+of this version. THIRD-PARTY.txt lists everything else that is built in.

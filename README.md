@@ -6,7 +6,11 @@ An Ensoniq Fizmo as a VST3 and CLAP plugin. It emulates the hardware (the MC6834
 
 It also comes with a wave ROM of its own, because the update doesn't contain the original one. That matters for the sound, see [The wave ROM](#the-wave-rom).
 
-There are no releases yet, so for now you [build it yourself](#building).
+## Download
+
+The [releases](https://github.com/zerosize-audio/gizmo/releases) have a zip for macOS (Intel and Apple Silicon), Windows and Linux, each with both formats and an `INSTALL.txt`. Version 0.1.0 is a pre-release.
+
+The plugins aren't signed by Apple or Microsoft. macOS blocks them until you run the command in `INSTALL.txt`.
 
 ## Get the OS
 
@@ -61,7 +65,7 @@ The vocoder presets need audio coming in, and Gizmo has a stereo sidechain input
 ## Good to know
 
 - The filter has been checked against notes sampled from a real Fizmo in five factory presets. It is close, but not the same. A few things are worked out from what the OS does, such as the CPU clock. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) says how sure each part is.
-- It has been developed and tested on Linux without a DAW: the engine, the editor and a host all run in tests. The macOS and Windows builds haven't been tried, so bug reports are welcome.
+- It has been developed and tested on Linux without a DAW: the engine, the editor and a host all run in tests. The macOS and Windows builds pass the automatic tests and load, but nobody has played them yet, so bug reports are welcome.
 - The emulator has to run faster than real time. With all 48 voices and effects it does so about 10 times over on one core of a 2.1 GHz Xeon.
 - Latency is about 12 ms, or the host's buffer plus 3 ms if that is more. The plugin reports it to the host.
 - A program change keeps the OS busy for about a third of a second, so leave a gap before the next note.
@@ -81,7 +85,9 @@ On Linux you also need the usual X11 and OpenGL headers:
 sudo apt install libgl-dev libx11-xcb-dev libxcb-icccm4-dev libxcb-dri2-0-dev libxkbcommon-x11-dev libxcursor-dev libwayland-dev
 ```
 
-Then copy the plugins to your plugin folders, `~/.vst3` and `~/.clap` on Linux.
+Then copy the plugins to your plugin folders, `~/.vst3` and `~/.clap` on Linux. On macOS, `bundle-universal` builds for both kinds of Mac.
+
+Pushing a tag such as `v0.1.0` builds all three systems and publishes the release, with the notes from `docs/releases`.
 
 The tests that need the OS are skipped unless they find it:
 
