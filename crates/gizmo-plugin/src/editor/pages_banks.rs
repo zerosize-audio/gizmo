@@ -8,7 +8,9 @@ use zerosize_ui::{Button, Field, Label, Step, Stepper, TableRow, Type, patch_ste
 
 use super::pages_files::Pick;
 use super::{Gui, LEFT, RIGHT, SKIN, area, at};
-use crate::banks::{self, Bank, Id, Library, NAME_LEN, OWN_PRESETS, count};
+use crate::banks::{
+    self, Bank, Id, Library, NAME_LEN, OWN_PRESETS, PRESET_NAME_LEN, SaveTo, count,
+};
 use crate::engine::Control;
 
 /// A preset: its bank and its place there, from 0.
@@ -40,6 +42,16 @@ pub(super) struct Browser {
     bank_page: usize,
     renaming: Option<String>,
     removing: bool,
+    saving: Option<Saving>,
+}
+
+/// The form to save the preset to a bank.
+struct Saving {
+    name: String,
+    /// An imported bank, or a new one.
+    bank: Option<Id>,
+    /// The field has not had the keyboard yet.
+    fresh: bool,
 }
 
 impl Browser {
@@ -49,7 +61,9 @@ impl Browser {
         store: &crate::files::Store,
         preset: usize,
         dump: Option<&Arc<Vec<u8>>>,
+        saved: Option<Place>,
     ) {
+        self.from = saved.or(self.from);
         let stale = self.seen != banks::changes();
         if stale {
             let shown = self.library.banks.get(self.bank).map(|b| b.id);
@@ -99,6 +113,16 @@ impl Browser {
         self.removing = false;
     }
 
+    /// The bank to offer for saving: the one the preset is from, the one shown, or the last.
+    fn save_bank(&self) -> Option<Id> {
+        let imported =
+            |id: &Id| matches!(id, Id::Imported(_)) && self.library.position(*id).is_some();
+        let shown = self.library.banks.get(self.bank).map(|b| b.id);
+        let last = self.library.banks.iter().rev().map(|b| b.id).find(imported);
+        let here = self.here.map(|h| h.0);
+        here.filter(imported).or(shown.filter(imported)).or(last)
+    }
+
     /// The names of the bank and the number of the preset that plays.
     pub(super) fn label(&self) -> (String, String) {
         let Some((id, i)) = self.here else {
@@ -125,7 +149,7 @@ fn number(id: Id, i: usize) -> usize {
 const fn source(id: Id) -> &'static str {
     match id {
         Id::Own(_) => "INSTRUMENT",
-        Id::Imported(_) => "IMPORTED",
+        Id::Imported(_) => "YOURS",
     }
 }
 
@@ -321,6 +345,9 @@ impl Gui {
             ui.add(Label::title(&name).style(Type::TITLE.sized(26.0)));
             ui.add(Label::caption(&changed(changes)));
         });
+        if self.browser.saving.is_some() {
+            return self.save_form(ui);
+        }
         let width = (RIGHT - PANEL - 16.0) / 2.0;
         let (mut revert, mut export) = (false, false);
         at(ui, area(PANEL, 390.0, RIGHT - PANEL, 40.0), |ui| {
@@ -336,14 +363,130 @@ impl Gui {
         if export {
             self.ask(Pick::Export);
         }
+        let save = Button::new("SAVE TO BANK").width(RIGHT - PANEL);
+        if at(ui, area(PANEL, 444.0, RIGHT - PANEL, 40.0), |ui| {
+            ui.add(save)
+        })
+        .clicked()
+            && self.ready()
+        {
+            self.browser.saving = Some(Saving {
+                name,
+                bank: self.browser.save_bank(),
+                fresh: true,
+            });
+        }
         at(ui, area(PANEL, 660.0, RIGHT - PANEL, 150.0), |ui| {
             let note = format!(
-                "A click loads a preset. EXPORT writes it with your edits, for a Fizmo or for a \
-                 bank here. SAVE on the PANEL page stores it in the instrument as preset {:02}.",
+                "A click loads a preset. SAVE TO BANK keeps it with your edits in a bank here, \
+                 EXPORT writes it to a file. SAVE on the PANEL page stores it in the instrument \
+                 as preset {:02}.",
                 self.patch.preset + 1,
             );
             zerosize_ui::note(ui, &note);
         });
+    }
+
+    /// Asks for the name and the bank to save the preset under. Escape cancels.
+    fn save_form(&mut self, ui: &mut Ui) {
+        let width = RIGHT - PANEL;
+        let half = (width - 16.0) / 2.0;
+        let b = &mut self.browser;
+        let Some(form) = &mut b.saving else { return };
+        at(ui, area(PANEL, 380.0, width, 20.0), |ui| {
+            ui.add(Label::caption("SAVE AS"));
+        });
+        let field = at(ui, area(PANEL, 402.0, width, 40.0), |ui| {
+            ui.add(
+                Field::editable(&mut form.name)
+                    .font(text::sans(22.0))
+                    .hint("NAME")
+                    .char_limit(PRESET_NAME_LEN)
+                    .width(width),
+            )
+        });
+        if std::mem::take(&mut form.fresh) {
+            field.request_focus();
+        }
+        // What the instrument's display and dumps can hold.
+        form.name.retain(|c| c == ' ' || c.is_ascii_graphic());
+
+        // The imported banks, then a new one.
+        let banks: Vec<&Bank> = b
+            .library
+            .banks
+            .iter()
+            .filter(|b| !b.dumps.is_empty())
+            .collect();
+        let last = banks.len();
+        let chosen = banks.iter().position(|b| Some(b.id) == form.bank);
+        let mut v = chosen.unwrap_or(last) as i32;
+        let names = |v: i32| {
+            let bank = usize::try_from(v).ok().and_then(|v| banks.get(v));
+            bank.map_or_else(|| "NEW BANK".to_owned(), |b| b.name.to_uppercase())
+        };
+        at(ui, area(PANEL, 456.0, width, 40.0), |ui| {
+            ui.add(
+                Stepper::new(&mut v, 0..=last as i32)
+                    .caption("BANK")
+                    .format(&names)
+                    .fit_value(true)
+                    .list(10)
+                    .id_salt("save bank"),
+            )
+        });
+        form.bank = usize::try_from(v)
+            .ok()
+            .and_then(|v| banks.get(v))
+            .map(|b| b.id);
+
+        // The preset it was made from can be replaced.
+        let over = b
+            .here
+            .filter(|h| Some(h.0) == form.bank)
+            .and_then(|(id, i)| {
+                let bank = banks.iter().find(|b| b.id == id)?;
+                Some((id, i, bank.dumps.get(i)?))
+            });
+        let mut to = None;
+        let mut close = ui.input(|i| i.key_pressed(egui::Key::Escape));
+        at(ui, area(PANEL, 510.0, width, 42.0), |ui| {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 16.0;
+                let label = if form.bank.is_some() {
+                    "ADD TO BANK"
+                } else {
+                    "SAVE"
+                };
+                if ui
+                    .add(Button::new(label).strong(true).width(half))
+                    .clicked()
+                {
+                    to = Some(form.bank.map_or(SaveTo::NewBank, SaveTo::EndOf));
+                }
+                close |= ui.add(Button::new("CANCEL").width(half)).clicked();
+            });
+        });
+        if let Some((id, i, dump)) = over {
+            let label = format!("REPLACE {:02}", i + 1);
+            let replace = Button::new(&label).width(width);
+            if at(ui, area(PANEL, 564.0, width, 42.0), |ui| ui.add(replace)).clicked() {
+                to = Some(SaveTo::Over(id, i, Arc::clone(&dump.bytes)));
+            }
+        }
+        if let Some(to) = to {
+            let name = form.name.trim();
+            let name = if name.is_empty() {
+                self.patch.name.trim()
+            } else {
+                name
+            };
+            self.shared.send(Control::SaveTo(to, name.to_owned()));
+            close = true;
+        }
+        if close {
+            b.saving = None;
+        }
     }
 
     fn bank_list(&mut self, ui: &mut Ui) {
@@ -453,7 +596,7 @@ impl Gui {
         at(ui, area(PANEL, 640.0, width, 170.0), |ui| {
             zerosize_ui::note(
                 ui,
-                "Imported banks are kept on this computer and are there in every project. \
+                "Your banks are kept on this computer and are there in every project. \
                  Removing one changes no sound that plays or is saved in a project. A Fizmo \
                  takes the presets of a file one after another without storing them.",
             );

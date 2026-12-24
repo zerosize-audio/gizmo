@@ -23,7 +23,7 @@ use gizmo_core::settings::{BASE_CHANNEL, SETTINGS};
 use rtrb::{Consumer, Producer, RingBuffer};
 use serde::{Deserialize, Serialize};
 
-use crate::banks::OWN_PRESETS;
+use crate::banks::{self, Id, OWN_PRESETS, SaveTo};
 use crate::files::{Settings, Store};
 use crate::patch::{Patch, Target};
 
@@ -96,6 +96,8 @@ pub struct View {
     restore: Option<Project>,
     /// The dump the preset came from, unless it is one of the instrument's.
     pub sysex: Option<Arc<Vec<u8>>>,
+    /// Where the preset was last saved, for the editor to take.
+    pub saved: Option<(Id, usize)>,
 }
 
 pub enum Control {
@@ -110,6 +112,8 @@ pub enum Control {
     /// Play a preset dump. It takes the place of the edited preset and is stored nowhere.
     Load(Arc<Vec<u8>>),
     Export(PathBuf),
+    /// Save the preset with its edits to a bank, under a name.
+    SaveTo(SaveTo, String),
     /// Write a bank of the instrument, 0 or 1, as one file.
     ExportBank(u8, PathBuf),
     Panic,
@@ -464,6 +468,7 @@ struct Worker {
     /// Preset chosen while an effect was loading, to be chosen once more.
     early: Option<usize>,
     names_stale: bool,
+    save: Option<(SaveTo, String)>,
 }
 
 /// Everything that lets the instrument play on, apart from the instrument.
@@ -605,6 +610,7 @@ impl Worker {
             due: 0,
             early: None,
             names_stale: true,
+            save: None,
         }
     }
 
@@ -615,6 +621,9 @@ impl Worker {
                 self.control(c);
                 used = Instant::now();
                 continue;
+            }
+            if self.save.is_some() && self.shared.waiting() == 0 {
+                self.save();
             }
             let Some(m) = &mut self.machine else {
                 thread::park_timeout(Duration::from_millis(50));
@@ -707,6 +716,42 @@ impl Worker {
             self.restore();
         }
         s.set_status(Status::Running);
+    }
+
+    /// Has a copy of the instrument dump its preset, and puts that in a bank. If the sound is
+    /// still the same then, the saved preset takes its place.
+    fn save(&mut self) {
+        let (Some(m), Some((to, name))) = (&self.machine, self.save.take()) else {
+            return;
+        };
+        let (mut copy, shared) = (m.clone(), Arc::clone(&self.shared));
+        let before = Patch::read(&copy);
+        thread::spawn(move || {
+            // The last edits may still be on their way in.
+            copy.skip(ms(50));
+            for _ in 0..30 {
+                if copy.takes_effects() {
+                    break;
+                }
+                copy.skip(ms(50));
+            }
+            let dump = copy.export().and_then(|m| banks::parse(&m).pop());
+            let Some(dump) = dump.map(|d| d.named(&name)) else {
+                return shared.say("The instrument sent no dump");
+            };
+            match shared.store.save_preset(&dump, &to) {
+                Ok((place, bank)) => {
+                    let mut view = shared.view();
+                    view.message = Some(format!("Saved {} to {bank}", dump.name));
+                    if view.pending.is_empty() && view.patch == before {
+                        view.saved = Some(place);
+                        drop(view);
+                        shared.send(Control::Load(dump.bytes));
+                    }
+                }
+                Err(e) => shared.say(e),
+            }
+        });
     }
 
     fn restore(&mut self) {
@@ -802,6 +847,8 @@ impl Worker {
                     });
                 });
             }
+            // Edits still waiting belong to what is saved.
+            Control::SaveTo(to, name) => self.save = Some((to, name)),
             Control::ExportBank(bank, path) => {
                 let base = self.shared.base_channel.load(Relaxed);
                 let (copy, shared) = (m.clone(), Arc::clone(&self.shared));

@@ -24,6 +24,10 @@ pub const OWN_PRESETS: usize = 32;
 
 /// Longest name of a bank, in characters.
 pub const NAME_LEN: usize = 24;
+/// Longest name of a preset.
+pub const PRESET_NAME_LEN: usize = 16;
+/// What a bank made for a saved preset is called.
+const NEW_BANK: &str = "MY BANK";
 /// The bank that collects presets imported one by one.
 const SINGLES: &str = "SINGLES";
 
@@ -40,6 +44,8 @@ pub struct Dump {
 impl Dump {
     /// Where the 16 characters of the name begin.
     const NAME: usize = 24;
+    /// Where the data begins that the checksum covers.
+    const DATA: usize = 14;
     /// Shortest dump that has its name.
     const LEAST: usize = Self::NAME + 20 + 1;
 
@@ -59,6 +65,29 @@ impl Dump {
             name: if name.is_empty() { "NO NAME" } else { name }.to_owned(),
             bytes: Arc::new(message),
         }
+    }
+
+    /// The same preset under another name, of which the first 16 characters count.
+    #[must_use]
+    pub fn named(&self, name: &str) -> Self {
+        let mut text = [b' '; PRESET_NAME_LEN];
+        for (to, c) in text.iter_mut().zip(name.trim().chars()) {
+            *to = if c.is_ascii_graphic() { c as u8 } else { b' ' };
+        }
+        let mut m = self.bytes.to_vec();
+        let groups = m[Self::NAME..].as_chunks_mut::<5>().0;
+        for (group, word) in groups.iter_mut().zip(text.as_chunks().0) {
+            let word = u32::from_be_bytes(*word);
+            for (i, b) in group.iter_mut().enumerate() {
+                *b = (word >> (7 * i)) as u8 & 0x7F;
+            }
+        }
+        // The sum of the data, its low seven bits first, stands before the end.
+        let end = m.len() - 3;
+        let sum: u32 = m[Self::DATA..end].iter().map(|&b| u32::from(b)).sum();
+        m[end] = sum as u8 & 0x7F;
+        m[end + 1] = (sum >> 7) as u8 & 0x7F;
+        Self::new(m)
     }
 }
 
@@ -141,6 +170,16 @@ impl Bank {
     pub const fn is_empty(&self) -> bool {
         self.len() == 0
     }
+}
+
+/// Where to save a preset.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum SaveTo {
+    NewBank,
+    /// At the end of an imported bank.
+    EndOf(Id),
+    /// In place of a preset of an imported bank, which must still be this dump.
+    Over(Id, usize, Arc<Vec<u8>>),
 }
 
 /// The banks, in the user's order.
@@ -322,6 +361,39 @@ impl Store {
         report.singles += 1;
         report.show.get_or_insert(place);
         Ok(())
+    }
+
+    /// Saves a preset; gives its place and the name of its bank.
+    ///
+    /// # Errors
+    ///
+    /// If the bank or the preset to replace is gone, or the data folder cannot be written.
+    pub fn save_preset(&self, dump: &Dump, to: &SaveTo) -> Result<((Id, usize), String), String> {
+        self.change(|library| {
+            let (id, over) = match to {
+                SaveTo::NewBank => {
+                    let (id, name) = self.add(library, NEW_BANK, vec![dump.clone()], false)?;
+                    return Ok(((id, 0), name));
+                }
+                SaveTo::EndOf(id) => (*id, None),
+                SaveTo::Over(id, i, old) => (*id, Some((*i, old))),
+            };
+            let bank = library.banks.iter_mut().find(|b| b.id == id);
+            let (Id::Imported(n), Some(bank)) = (id, bank) else {
+                return Err("The bank is gone".to_owned());
+            };
+            let mut dumps = bank.dumps.clone();
+            let i = if let Some((i, old)) = over {
+                let place = dumps.get_mut(i).filter(|d| d.bytes == *old);
+                *place.ok_or("The preset to replace is gone")? = dump.clone();
+                i
+            } else {
+                dumps.push(dump.clone());
+                dumps.len() - 1
+            };
+            self.write(&self.bank_file(n), &syx(&dumps))?;
+            Ok(((id, i), bank.name.clone()))
+        })
     }
 
     /// Writes a new bank and lists it last, under `name` or the nearest free one.
@@ -672,6 +744,48 @@ mod tests {
         let r = s.import_banks(&[s.file("d.syx", &["B"])]);
         assert_eq!(r.summary(), "1 PRESET ALREADY HERE");
         assert_eq!(r.single(), Some((s.id("Finds"), 1)));
+        s.done();
+    }
+
+    #[test]
+    fn a_dump_gets_another_name_and_a_new_sum() {
+        let old = parse(&dump("Big Pad")).remove(0);
+        let new = old.named("  Söft Pad with a long name ");
+        assert_eq!(new.name, "S ft Pad with a");
+        let (a, b) = (&old.bytes, &new.bytes);
+        assert_eq!(a.len(), b.len());
+        let end = a.len() - 3;
+        assert_eq!(a[..Dump::NAME], b[..Dump::NAME]);
+        assert_eq!(a[Dump::NAME + 20..end], b[Dump::NAME + 20..end]);
+        let sum: usize = b[Dump::DATA..end].iter().map(|&b| usize::from(b)).sum();
+        assert_eq!(
+            usize::from(b[end]) | usize::from(b[end + 1]) << 7,
+            sum & 0x3FFF
+        );
+        assert_eq!(old.named("Big Pad").named("Big Pad"), old.named("Big Pad"));
+    }
+
+    #[test]
+    fn a_preset_is_saved_to_a_bank() {
+        let s = store("save");
+        let one = |name| parse(&dump(name)).remove(0);
+        let (at, bank) = s.save_preset(&one("A"), &SaveTo::NewBank).unwrap();
+        assert_eq!((at, &bank[..]), ((s.id("MY BANK"), 0), "MY BANK"));
+        let id = at.0;
+        let (at, _) = s.save_preset(&one("B"), &SaveTo::EndOf(id)).unwrap();
+        assert_eq!(at, (id, 1));
+        let over = SaveTo::Over(id, 0, one("A").bytes);
+        assert_eq!(s.save_preset(&one("C"), &over).unwrap().0, (id, 0));
+        assert_eq!(s.presets("MY BANK"), ["C", "B"]);
+        // It is not there any more, and the instrument's banks are not written.
+        assert!(s.save_preset(&one("D"), &over).is_err());
+        assert!(
+            s.save_preset(&one("D"), &SaveTo::EndOf(Id::Own(0)))
+                .is_err()
+        );
+        assert_eq!(s.presets("MY BANK"), ["C", "B"]);
+        s.save_preset(&one("E"), &SaveTo::NewBank).unwrap();
+        assert_eq!(s.presets("MY BANK 2"), ["E"]);
         s.done();
     }
 

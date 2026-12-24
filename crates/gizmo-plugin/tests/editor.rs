@@ -292,6 +292,46 @@ fn an_imported_bank_is_opened_and_played() {
 }
 
 #[test]
+fn the_sound_is_saved_to_a_bank_from_the_form() {
+    let Some(mut rig) = Rig::new("save-form", true) else {
+        return;
+    };
+    let save = pos2(1055.0, 464.0);
+    let confirm = pos2(960.0, 530.0);
+    let cancel = pos2(1146.0, 530.0);
+    let replace = pos2(1055.0, 585.0);
+    rig.ui.show(Page::Presets);
+    rig.click_alone(save);
+    rig.click_alone(cancel);
+    rig.play(0.3);
+    assert_eq!(rig.banks().len(), 2);
+
+    // Without an imported bank it makes one. The name is typed after the old one.
+    let name = rig.patch().name.trim().to_owned();
+    rig.click_alone(save);
+    rig.type_in(" 2");
+    rig.click_alone(confirm);
+    rig.until("saved", |r| r.shared.view().sysex.is_some());
+    rig.play(0.5);
+    let dumps = |r: &Rig| -> Vec<String> {
+        let bank = r.shared.store.library().banks.pop().unwrap();
+        bank.dumps.into_iter().map(|d| d.name).collect()
+    };
+    assert_eq!(dumps(&rig), [format!("{name} 2")]);
+    assert_eq!(rig.banks(), ["FIZMO 1", "FIZMO 2", "MY BANK"]);
+
+    // The preset is one of that bank now, so it can be replaced or added to.
+    for (button, count) in [(replace, 1), (confirm, 2)] {
+        rig.shared.view().message = None;
+        rig.click_alone(save);
+        rig.click_alone(button);
+        rig.until("saved again", |r| r.shared.view().message.is_some());
+        rig.play(0.5);
+        assert_eq!(dumps(&rig).len(), count);
+    }
+}
+
+#[test]
 fn banks_are_renamed_moved_removed_and_restored() {
     let Some(mut rig) = Rig::new("manage", true) else {
         return;

@@ -62,7 +62,8 @@ The vocoder presets need audio coming in, and Gizmo has a stereo sidechain input
 
 - PRESETS lists the presets of a bank. **FIZMO 1** and **FIZMO 2** are the instrument's own 64, with yours in place of the factory's once you save over one.
 - **IMPORT .SYX** adds banks from files, several at a time if you like. Each file becomes a bank of its own, named after it, and never replaces one you have. A file with a single preset goes to the bank SINGLES and plays at once.
-- **MANAGE** opens, renames, moves, exports and removes banks. Your imports are deleted for good, the instrument's banks can be put back. The arrows on HOME go through all banks in your order.
+- **MANAGE** opens, renames, moves, exports and removes banks. Your own banks are deleted for good, the instrument's banks can be put back. The arrows on HOME go through all banks in your order.
+- **SAVE TO BANK** keeps the current sound with your edits, under a name you choose. It goes to the end of one of your banks, into a new one, or in place of the preset it was made from.
 - **EXPORT .SYX** writes the current preset with your edits as a SysEx file, or a whole bank under MANAGE.
 - Your DAW project keeps the preset, also one from an imported bank, and every value you edited. Removing the bank doesn't change the project.
 - **SAVE** on the PANEL page, pressed twice, stores the preset the way the hardware does. It goes into the data folder, so every project sees it.

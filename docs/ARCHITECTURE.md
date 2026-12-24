@@ -297,6 +297,9 @@ that lost is put back in `tables.rs`, each step checked against the recorded not
   The notes end and the output is muted meanwhile, so that the instrument can take it in at
   full speed. Banks of the instrument are exported by choosing and dumping each preset on
   copies of it.
+- SAVE TO BANK waits until all edits are in the instrument and has a copy of it dump the
+  preset. The dump gets the chosen name and a new checksum, is added to the bank and is then
+  loaded, unless the sound has been changed meanwhile.
 
 ## Speed
 

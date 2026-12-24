@@ -7,7 +7,7 @@ use std::sync::atomic::Ordering::Relaxed;
 use std::time::{Duration, Instant};
 
 use gizmo_core::settings::{EFFECT, FX_MIX, SETTINGS, TEMPO, VARIATION};
-use gizmo_plugin::banks::parse;
+use gizmo_plugin::banks::{SaveTo, parse};
 use gizmo_plugin::engine::{Control, Engine, MidiEvent, Shared, Status};
 use gizmo_plugin::files::{Settings, Store};
 use gizmo_plugin::patch::{Patch, Rng, Scope, Target};
@@ -323,6 +323,60 @@ fn choosing_a_preset_ends_a_loaded_dump() {
         rig.play(0.5);
         assert_eq!(rig.patch().name == own, !by_host);
     }
+}
+
+/// The instrument itself takes the renamed dump, edits and all.
+#[test]
+fn a_preset_is_saved_to_a_bank_with_its_edits() {
+    let Some(mut rig) = Rig::new("save-bank") else {
+        return;
+    };
+    let cutoff = Target::Osc {
+        sound: 0,
+        osc: 0,
+        id: 32,
+    };
+    let saved = |s: &Shared| s.view().sysex.is_some() && s.view().saved.is_some();
+    rig.shared.send(Control::Preset(5));
+    rig.play(1.0);
+    let old = rig.patch();
+    let value = if old.get(cutoff) == 23 { 24 } else { 23 };
+    // Saved at once after an edit, which has to be in it.
+    rig.shared.edit(cutoff, value);
+    let to = SaveTo::NewBank;
+    rig.shared.send(Control::SaveTo(to, "Mine, bright".into()));
+    rig.until("saved", saved);
+    rig.play(0.5);
+    assert_eq!(rig.patch().name.trim(), "Mine, bright");
+    assert_eq!(rig.patch().get(cutoff), value);
+    assert_eq!(rig.reference(), rig.patch());
+    let bank = rig.shared.store.library().banks.pop().unwrap();
+    assert_eq!(
+        (&bank.name[..], &bank.dumps[0].name[..]),
+        ("MY BANK", "Mine, bright")
+    );
+    let dump = Arc::clone(&bank.dumps[0].bytes);
+    assert_eq!(rig.shared.project().sysex.as_ref(), Some(&*dump));
+
+    // Another preset, then the saved one: only the name and the edit differ from the old.
+    rig.shared.send(Control::Preset(30));
+    rig.until("chosen", |s| s.view().sysex.is_none());
+    rig.play(1.0);
+    rig.shared.send(Control::Load(Arc::clone(&dump)));
+    rig.until("loaded", |s| s.view().sysex.is_some());
+    rig.play(0.5);
+    assert_eq!(rig.patch().name.trim(), "Mine, bright");
+    let changed: Vec<_> = rig.patch().changes_from(&old).into_iter().collect();
+    assert_eq!(changed, [(cutoff, value)]);
+
+    // Replaced, there is still one.
+    rig.shared.view().saved = None;
+    let over = SaveTo::Over(bank.id, 0, dump);
+    rig.shared.send(Control::SaveTo(over, "Second".into()));
+    rig.until("saved again", |s| s.view().saved.is_some());
+    let bank = rig.shared.store.library().banks.pop().unwrap();
+    let names: Vec<_> = bank.dumps.iter().map(|d| &d.name[..]).collect();
+    assert_eq!(names, ["Second"]);
 }
 
 #[test]

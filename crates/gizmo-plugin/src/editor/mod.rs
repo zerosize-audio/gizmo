@@ -204,7 +204,7 @@ impl Gui {
     }
 
     fn sync(&mut self) {
-        let view = self.shared.view();
+        let mut view = self.shared.view();
         if view.patch.preset != self.patch.preset {
             self.undo.clear();
             self.dry = None;
@@ -215,10 +215,10 @@ impl Gui {
         self.panel.clone_from(&view.panel);
         self.rom.clone_from(&view.rom);
         self.message.clone_from(&view.message);
-        let dump = view.sysex.clone();
+        let (dump, saved) = (view.sysex.clone(), view.saved.take());
         drop(view);
         self.browser
-            .sync(&self.shared.store, self.patch.preset, dump.as_ref());
+            .sync(&self.shared.store, self.patch.preset, dump.as_ref(), saved);
         if let Some(sound) = self.patch.sounds.get(self.sound)
             && sound.osc[self.osc].values.is_empty()
         {
