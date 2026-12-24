@@ -8,7 +8,7 @@ It also comes with a wave ROM of its own, because the update doesn't contain the
 
 ## Download
 
-The [releases](https://github.com/zerosize-audio/gizmo/releases) have a zip for macOS (Intel and Apple Silicon), Windows and Linux, each with both formats and an `INSTALL.txt`. Versions below 1.0 are pre-releases.
+The [releases](https://github.com/zerosize-audio/gizmo/releases) have a zip for macOS (Intel and Apple Silicon), Windows and Linux, each with both formats and an `INSTALL.txt`.
 
 The plugins aren't signed by Apple or Microsoft. macOS blocks them until you run the command in `INSTALL.txt`.
 

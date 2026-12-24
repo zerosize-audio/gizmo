@@ -1,6 +1,6 @@
 # Notes in docs/releases for the version in Cargo.toml, pushed to main, become a
 # release once every platform has been built. That tags the commit too. A version
-# that has a tag is left alone. Versions below 1.0 are pre-releases.
+# that has a tag is left alone. One with a suffix, like 0.2.0-beta, is a pre-release.
 name: Release
 on:
   push:
@@ -50,6 +50,6 @@ jobs:
           path: dist
       - run: |
           pre=
-          case "$VERSION" in 0.* | *-*) pre=--prerelease ;; esac
+          case "$VERSION" in *-*) pre=--prerelease ;; esac
           gh release create "v$VERSION" dist/* --target "$GITHUB_SHA" --title "Gizmo $VERSION" \
             --notes-file "docs/releases/$VERSION.md" $pre
