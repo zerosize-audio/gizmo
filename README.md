@@ -2,13 +2,13 @@
 
 ![The HOME page](docs/screenshots/home.png)
 
-An Ensoniq Fizmo as a VST3 and CLAP plugin. It emulates the hardware (the MC68340 processor, the 48-voice OTTO48 and the ESP2 effects chip) closely enough that Ensoniq's own OS boots inside it and makes the sound. The plugin ships none of Ensoniq's code: you give it the OS update, and it runs that.
+An Ensoniq Fizmo as a VST3 and CLAP plugin, and an Audio Unit on macOS. It emulates the hardware (the MC68340 processor, the 48-voice OTTO48 and the ESP2 effects chip) closely enough that Ensoniq's own OS boots inside it and makes the sound. The plugin ships none of Ensoniq's code: you give it the OS update, and it runs that.
 
 It also comes with a wave ROM of its own, because the update doesn't contain the original one. That matters for the sound, see [The wave ROM](#the-wave-rom).
 
 ## Download
 
-The [releases](https://github.com/zerosize-audio/gizmo/releases) have a zip for macOS (Intel and Apple Silicon), Windows and Linux, each with both formats and an `INSTALL.txt`.
+The [releases](https://github.com/zerosize-audio/gizmo/releases) have a zip for macOS (Intel and Apple Silicon), Windows and Linux, each with an `INSTALL.txt`. All have the VST3 and the CLAP; the one for macOS also has an Audio Unit (`Gizmo.component`) for Logic Pro and GarageBand.
 
 The plugins aren't signed by Apple or Microsoft. macOS blocks them until you run the command in `INSTALL.txt`.
 
@@ -82,7 +82,7 @@ The vocoder presets need audio coming in, and Gizmo has a stereo sidechain input
 You need Rust 1.94 or newer.
 
 ```sh
-cargo xtask bundle gizmo-plugin --release    # target/bundled/Gizmo.{vst3,clap}
+cargo xtask bundle gizmo-plugin --release    # target/bundled/Gizmo.{vst3,clap}, plus .component on macOS
 ```
 
 On Linux you also need the usual X11 and OpenGL headers:
@@ -105,10 +105,10 @@ SYNTH_FW_PATH=/path/to/os.zip cargo test --workspace --release
 
 ## License and credits
 
-The source is [MIT](LICENSE). `vendor/` keeps its own licenses. The VST3 bindings that nih-plug uses are GPL-3.0 and end up in both plugins, so the built VST3 and CLAP are under the GPL-3.0 as a whole.
+The source is [MIT](LICENSE). `vendor/` keeps its own licenses. The VST3 bindings that nih-plug uses are GPL-3.0 and end up in every format, so the built plugins are under the GPL-3.0 as a whole.
 
 The built-in waves are generated and hold no Ensoniq recordings. They imitate the originals, with settings fitted to wavetables of the Fizmo's sounds. The license covers the code and settings here, and claims and grants no rights in Ensoniq's material.
 
-Plugin framework: [nih-plug](https://github.com/robbert-vdh/nih-plug). Interface: [zerosize-ui](https://github.com/zerosize-audio/ui).
+Plugin framework: [nih-plug](https://github.com/robbert-vdh/nih-plug). Interface: [zerosize-ui](https://github.com/zerosize-audio/ui). Audio Unit: [clap-wrapper](https://github.com/free-audio/clap-wrapper), with Apple's AudioUnitSDK.
 
 This is an independent project, not affiliated with or endorsed by Ensoniq or its successors. Ensoniq and Fizmo are trademarks of their owners. Please don't redistribute the OS with this plugin.

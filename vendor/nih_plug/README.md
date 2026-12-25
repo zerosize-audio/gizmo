@@ -12,6 +12,10 @@ fixes for offline rendering (e.g. Reaper VST3/CLAP exports):
   realtime/buffered/offline mode switches immediately even when a host changes mode
   without re-activating the plugin.
 
+The CLAP and VST3 wrappers stop at the number of buses the host passed when they collect the
+auxiliary ones. Upstream reads one past them, which can crash with a host that leaves the side
+input out (a fix from VXT).
+
 It also drops the redundant `pub(crate) use unsafe_clap_call;` in
 `src/wrapper/clap/util.rs` (the macro is already in scope through `#[macro_use]`), which
 newer compilers report as an unused import; CI builds with warnings as errors.

@@ -1,10 +1,15 @@
 GIZMO FOR macOS 11 OR NEWER, INTEL AND APPLE SILICON
 
-1. Copy Gizmo.vst3 to ~/Library/Audio/Plug-Ins/VST3 and Gizmo.clap to
-   ~/Library/Audio/Plug-Ins/CLAP. One of them is enough.
+1. Copy the format your host uses. One of them is enough:
+
+   Gizmo.component  ~/Library/Audio/Plug-Ins/Components  (Logic, GarageBand)
+   Gizmo.vst3       ~/Library/Audio/Plug-Ins/VST3
+   Gizmo.clap       ~/Library/Audio/Plug-Ins/CLAP
+
 2. The plugins are not notarized by Apple, so macOS blocks them once they are
    downloaded. To allow them, run this in Terminal:
 
+   xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/Components/Gizmo.component
    xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/VST3/Gizmo.vst3
    xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/CLAP/Gizmo.clap
 
@@ -16,6 +21,6 @@ https://github.com/zerosize-audio/gizmo#get-the-os
 
 LICENSES
 Gizmo's source is MIT (LICENSE): https://github.com/zerosize-audio/gizmo
-Both plugins contain VST3 bindings under the GPL, so as built files they are
+All three contain VST3 bindings under the GPL, so as built files they are
 under the GPL 3 as a whole (GPL-3.0.txt). The source is at the address above,
 under the tag of this version. THIRD-PARTY.txt lists what else is built in.

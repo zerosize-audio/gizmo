@@ -284,6 +284,8 @@ impl Vst3Plugin for Gizmo {
 }
 
 nih_export_clap!(Gizmo);
+#[cfg(target_os = "macos")]
+clap_wrapper::export_auv2!();
 
 // A macro of `vst3-com` ends in a semicolon that Rust 1.100 warns about; older
 // compilers do not know that lint.

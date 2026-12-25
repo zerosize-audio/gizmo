@@ -27,8 +27,13 @@ sudo apt-get install libx11-dev libxcursor-dev libxcb-dri2-0-dev libxcb-icccm4-d
 
 ## Vendored copy
 
-This is egui-baseview at commit ec70c3fe, kept in this repository with one change for the
-Bluebox editor: egui's zoom factor is honoured. The screen rectangle and pointer positions
+This is egui-baseview at commit ec70c3fe, kept in this repository with changes for
+editors that are resized by a grip. egui's zoom factor is honoured. The screen rectangle and pointer positions
 are given to egui in zoomed points, and the frame is drawn at egui's own pixels per point
 (native times zoom), so an editor can scale its whole UI to the window with
 `Context::set_zoom_factor`. Upstream draws at the native pixels per point and ignores the zoom.
+
+Three more changes, from VXT, keep the grip under the pointer: a drag keeps its pointer when it
+leaves the window, which macOS reports as the cursor leaving; the pointer is given to egui again
+when the zoom changes; and a pass in which the window or zoom changed is laid out again before it
+is painted.
