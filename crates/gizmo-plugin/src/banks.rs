@@ -46,17 +46,15 @@ impl Dump {
     const NAME: usize = 24;
     /// Where the data begins that the checksum covers.
     const DATA: usize = 14;
-    /// Shortest dump that has its name.
-    const LEAST: usize = Self::NAME + 20 + 1;
+    /// Bytes of a preset and of one of its four sounds.
+    const PRESET: usize = 0x19E;
+    const SOUND: usize = 0x200;
+    /// Bytes of the message.
+    const LEN: usize = Self::DATA + (Self::PRESET + 4 * Self::SOUND).div_ceil(4) * 5 + 3;
 
     fn new(message: Vec<u8>) -> Self {
-        // Words of 32 bits travel as five groups of seven, the lowest first.
-        let name: String = message[Self::NAME..Self::NAME + 20]
-            .chunks(5)
-            .flat_map(|g| {
-                let word = g.iter().rev().fold(0, |w: u32, &b| w << 7 | u32::from(b));
-                word.to_be_bytes()
-            })
+        let name: String = unpack(&message[Self::NAME..Self::NAME + 20])
+            .into_iter()
             .take_while(|&c| c != 0)
             .map(|c| if c.is_ascii_graphic() { c.into() } else { ' ' })
             .collect();
@@ -67,6 +65,29 @@ impl Dump {
         }
     }
 
+    /// The dump in a message, if it is one of a preset with its sounds.
+    fn read(mut m: Vec<u8>) -> Option<Self> {
+        // An instrument asked for its preset answers with 0x41 in place of 2.
+        if m.len() != Self::LEN || !matches!(m[5], 0x02 | 0x41) || m[6] != 0x17 {
+            return None;
+        }
+        m[5] = 0x02;
+        // Sent with the number of a place in memory it would be stored there and not played.
+        m[7..9].fill(0x7F);
+        Some(Self::new(m))
+    }
+
+    /// The dump the instrument would send of a preset and its sounds.
+    fn of(preset: &[u8], sounds: [&[u8]; 4]) -> Self {
+        let data = [preset, &sounds.concat()].concat();
+        let mut m = vec![0xF0, 0x0F, 0x11, 0x01, 0, 0x02, 0x17, 0x7F, 0x7F];
+        m.extend(pack(&(data.len() as u32).to_be_bytes()));
+        m.extend(pack(&data));
+        m.extend(sum(&m[Self::DATA..]));
+        m.push(0xF7);
+        Self::new(m)
+    }
+
     /// The same preset under another name, of which the first 16 characters count.
     #[must_use]
     pub fn named(&self, name: &str) -> Self {
@@ -75,26 +96,105 @@ impl Dump {
             *to = if c.is_ascii_graphic() { c as u8 } else { b' ' };
         }
         let mut m = self.bytes.to_vec();
-        let groups = m[Self::NAME..].as_chunks_mut::<5>().0;
-        for (group, word) in groups.iter_mut().zip(text.as_chunks().0) {
-            let word = u32::from_be_bytes(*word);
-            for (i, b) in group.iter_mut().enumerate() {
-                *b = (word >> (7 * i)) as u8 & 0x7F;
-            }
-        }
-        // The sum of the data, its low seven bits first, stands before the end.
+        m[Self::NAME..Self::NAME + 20].copy_from_slice(&pack(&text));
         let end = m.len() - 3;
-        let sum: u32 = m[Self::DATA..end].iter().map(|&b| u32::from(b)).sum();
-        m[end] = sum as u8 & 0x7F;
-        m[end + 1] = (sum >> 7) as u8 & 0x7F;
+        let sum = sum(&m[Self::DATA..end]);
+        m[end..end + 2].copy_from_slice(&sum);
         Self::new(m)
     }
 }
 
-/// The preset dumps in a `.syx` or MIDI file, leaving out anything else, OS updates in
-/// particular.
+/// Words of 32 bits as they travel: five groups of seven bits each, the lowest first.
+fn pack(data: &[u8]) -> Vec<u8> {
+    data.chunks(4)
+        .flat_map(|c| {
+            let mut word = [0; 4];
+            word[..c.len()].copy_from_slice(c);
+            let word = u32::from_be_bytes(word);
+            (0..5).map(move |i| (word >> (7 * i)) as u8 & 0x7F)
+        })
+        .collect()
+}
+
+fn unpack(groups: &[u8]) -> Vec<u8> {
+    let word = |g: &[u8; 5]| g.iter().rev().fold(0, |w: u32, &b| w << 7 | u32::from(b));
+    let groups = groups.as_chunks().0;
+    groups.iter().flat_map(|g| word(g).to_be_bytes()).collect()
+}
+
+/// The sum that stands before the end of a message, its low seven bits first.
+fn sum(data: &[u8]) -> [u8; 2] {
+    let sum: u32 = data.iter().map(|&b| u32::from(b)).sum();
+    [sum as u8 & 0x7F, (sum >> 7) as u8 & 0x7F]
+}
+
+/// A bank as the instrument sends it when "bAn1" or "bAn2" is chosen for MIDI Dump: its
+/// memory for 32 presets and that for their 128 sounds, in one message.
+mod whole {
+    use super::{Dump, OWN_PRESETS, sum, unpack};
+
+    /// Bytes from one preset or sound to the next.
+    const STEP: usize = 0x200;
+    const PRESETS: usize = OWN_PRESETS * STEP;
+    const SOUNDS: usize = 4 * PRESETS;
+    /// Where the presets begin, after their length, and the same for the sounds.
+    const FIRST: usize = 7;
+    const SECOND: usize = FIRST + 5 + PRESETS / 4 * 5;
+    const END: usize = SECOND + 5 + SOUNDS / 4 * 5;
+
+    /// The presets saved in the bank; `None` if the message is something else or damaged.
+    /// A place nobody has saved to is blank, and the instrument plays its own preset there.
+    pub fn read(m: &[u8]) -> Option<Vec<Dump>> {
+        if m.len() != END + 3 || m[5] != 0x0D || m[6] > 1 || m[END..END + 2] != sum(&m[FIRST..END])
+        {
+            return None;
+        }
+        let presets = unpack(&m[FIRST + 5..SECOND]);
+        let sounds = unpack(&m[SECOND + 5..END]);
+        // Sounds are numbered through both banks.
+        let first = usize::from(m[6]) * SOUNDS / STEP;
+        let sound = |preset: &[u8], i: usize| {
+            let at = 0x20 + 8 * i;
+            let n = usize::from(u16::from_be_bytes([preset[at], preset[at + 1]]));
+            let sound = sounds.as_chunks::<STEP>().0.get(n.checked_sub(first)?)?;
+            (&sound[4..8] == b"PRG1").then_some(&sound[..])
+        };
+        let dumps = presets.as_chunks::<STEP>().0.iter().filter_map(|p| {
+            let p = (&p[4..8] == b"PST1").then_some(&p[..Dump::PRESET])?;
+            Some(Dump::of(
+                p,
+                [sound(p, 0)?, sound(p, 1)?, sound(p, 2)?, sound(p, 3)?],
+            ))
+        });
+        Some(dumps.collect())
+    }
+}
+
+/// The presets in a `.syx` or MIDI file, sent one by one or as a bank.
 #[must_use]
 pub fn parse(file: &[u8]) -> Vec<Dump> {
+    read(file).0
+}
+
+/// The presets in a file, and how many places of its banks nobody has saved to. Anything
+/// else is left out, OS updates in particular.
+fn read(file: &[u8]) -> (Vec<Dump>, usize) {
+    let mut unused = 0;
+    let dumps = messages(file)
+        .flat_map(|m| {
+            if let Some(bank) = whole::read(&m) {
+                unused += OWN_PRESETS - bank.len();
+                bank
+            } else {
+                Dump::read(m).into_iter().collect()
+            }
+        })
+        .collect();
+    (dumps, unused)
+}
+
+/// The Fizmo's messages in a `.syx` or MIDI file.
+fn messages(file: &[u8]) -> impl Iterator<Item = Vec<u8>> {
     file.split_inclusive(|&b| b == 0xF7)
         .filter_map(|m| {
             // The last start: one before it began a message that was cut short.
@@ -108,14 +208,11 @@ pub fn parse(file: &[u8]) -> Vec<Dump> {
             Some([&[0xF0], body].concat())
         })
         .filter(|m| {
-            m.len() >= Dump::LEAST
+            m.len() > 8
                 && m.starts_with(&[0xF0, 0x0F, 0x11, 0x01])
-                && m[5] == 2
                 && m[m.len() - 1] == 0xF7
                 && m[1..m.len() - 1].iter().all(|b| b & 0x80 == 0)
         })
-        .map(Dump::new)
-        .collect()
 }
 
 /// Which bank: it stays the same while banks are renamed and moved.
@@ -299,9 +396,13 @@ impl Store {
                 Ok(_) => fs::read(path),
                 Err(e) => Err(e),
             };
-            match read.map(|bytes| parse(&bytes)) {
-                Ok(dumps) if dumps.is_empty() => report.unknown += 1,
-                Ok(dumps) => files.push((file_name(path), dumps)),
+            match read.map(|bytes| self::read(&bytes)) {
+                Ok((dumps, 0)) if dumps.is_empty() => report.unknown += 1,
+                Ok((dumps, _)) if dumps.is_empty() => report.unsaved += 1,
+                Ok((dumps, unused)) => {
+                    report.unused += unused;
+                    files.push((file_name(path), dumps));
+                }
                 Err(e) => report.error = Some(e.to_string()),
             }
         }
@@ -598,6 +699,10 @@ pub struct Report {
     pub show: Option<(Id, usize)>,
     /// Files that hold no presets.
     unknown: usize,
+    /// Banks of an instrument in which nothing was saved.
+    unsaved: usize,
+    /// Places left out of the others, because nothing was saved there.
+    unused: usize,
     error: Option<String>,
 }
 
@@ -629,6 +734,13 @@ impl Report {
                 parts.push(format!("{} ALREADY HERE", count(n, what)));
             }
         }
+        if self.unused > 0 {
+            parts.push(format!("{} NEVER SAVED TO", count(self.unused, "PLACE")));
+        }
+        if self.unsaved > 0 {
+            let files = count(self.unsaved, "FILE");
+            parts.push(format!("{files} WITH ONLY THE FIZMO'S OWN PRESETS"));
+        }
         if self.unknown > 0 {
             let files = count(self.unknown, "FILE");
             parts.push(format!("{files} WITHOUT FIZMO PRESETS"));
@@ -643,13 +755,11 @@ mod tests {
 
     /// A dump with a name of up to 16 characters.
     fn dump(name: &str) -> Vec<u8> {
-        let mut m = vec![0xF0, 0x0F, 0x11, 0x01, 0, 2];
+        let mut m = vec![0xF0, 0x0F, 0x11, 0x01, 0, 0x02, 0x17, 0x7F, 0x7F];
         m.resize(Dump::NAME, 0);
-        for word in format!("{name:16}").as_bytes().chunks(4) {
-            let word = u32::from_be_bytes(word.try_into().unwrap());
-            m.extend((0..5).map(|i| (word >> (7 * i)) as u8 & 0x7F));
-        }
-        m.extend([1, 2, 3, 0xF7]);
+        m.extend(pack(format!("{name:16}").as_bytes()));
+        m.resize(Dump::LEN - 1, 1);
+        m.push(0xF7);
         m
     }
 
@@ -715,6 +825,85 @@ mod tests {
         midi.extend(&dump("Big Pad")[1..]);
         midi.extend([0, 0xFF, 0x2F, 0]);
         assert_eq!(parse(&midi), parse(&dump("Big Pad")));
+    }
+
+    /// Bank `bank` as an instrument sends it, with these places saved to.
+    fn whole_bank(bank: u8, saved: &[(usize, &str)]) -> Vec<u8> {
+        let mut presets = vec![0xFF; OWN_PRESETS * Dump::SOUND];
+        let mut sounds = vec![0xFF; 4 * OWN_PRESETS * Dump::SOUND];
+        for &(n, name) in saved {
+            let p = &mut presets[n * Dump::SOUND..][..Dump::PRESET];
+            p[4..8].copy_from_slice(b"PST1");
+            p[8..24].copy_from_slice(format!("{name:16}").as_bytes());
+            for i in 0..4 {
+                let s = 4 * n + i;
+                let number = (usize::from(bank) * 128 + s) as u16;
+                p[0x20 + 8 * i..][..2].copy_from_slice(&number.to_be_bytes());
+                sounds[s * Dump::SOUND..][4..9].copy_from_slice(&[b'P', b'R', b'G', b'1', s as u8]);
+            }
+        }
+        let mut m = vec![0xF0, 0x0F, 0x11, 0x01, 5, 0x0D, bank];
+        for part in [presets, sounds] {
+            m.extend(pack(&(part.len() as u32).to_be_bytes()));
+            m.extend(pack(&part));
+        }
+        m.extend(sum(&m[7..]));
+        m.push(0xF7);
+        m
+    }
+
+    #[test]
+    fn a_whole_bank_gives_the_presets_saved_in_it() {
+        for bank in [0, 1] {
+            let file = whole_bank(bank, &[(0, "First"), (3, "Fourth"), (31, "Last")]);
+            let (dumps, unused) = read(&file);
+            let names: Vec<_> = dumps.iter().map(|d| &d.name[..]).collect();
+            assert_eq!((&names[..], unused), (&["First", "Fourth", "Last"][..], 29));
+            for (d, n) in dumps.iter().zip([0, 3, 31]) {
+                assert_eq!(d.bytes.len(), Dump::LEN);
+                assert_eq!(parse(&d.bytes), std::slice::from_ref(d));
+                let data = unpack(&d.bytes[Dump::DATA..Dump::LEN - 3]);
+                let sound = |i| data[Dump::PRESET + i * Dump::SOUND + 8];
+                assert_eq!([0, 1, 2, 3].map(sound), [0, 1, 2, 3].map(|i| 4 * n + i));
+            }
+            let mut damaged = file;
+            damaged[1000] ^= 1;
+            assert_eq!(read(&damaged), (vec![], 0));
+        }
+        // A preset is left out if a sound of it is missing: here it names the other bank's.
+        let mut other = whole_bank(0, &[(0, "First")]);
+        other[6] = 1;
+        assert_eq!(read(&other), (vec![], OWN_PRESETS));
+
+        let store = store("whole");
+        let import = |name: &str, bytes: &[u8]| {
+            let path = store.dir().join(name);
+            fs::write(&path, bytes).unwrap();
+            store.import_banks(&[path]).summary()
+        };
+        let two = whole_bank(0, &[(0, "First"), (1, "Second")]);
+        assert_eq!(
+            import("Live.syx", &two),
+            "ADDED Live · 30 PLACES NEVER SAVED TO"
+        );
+        assert_eq!(store.presets("Live"), ["First", "Second"]);
+        assert_eq!(
+            import("Blank.syx", &whole_bank(1, &[])),
+            "1 FILE WITH ONLY THE FIZMO'S OWN PRESETS"
+        );
+        store.done();
+    }
+
+    #[test]
+    fn a_dump_for_a_place_in_memory_is_played_and_not_stored() {
+        let plain = parse(&dump("Big Pad"));
+        let mut answer = dump("Big Pad");
+        answer[5..9].copy_from_slice(&[0x41, 0x17, 0x42, 0]);
+        assert_eq!(parse(&answer), plain);
+        // A sound alone is no preset.
+        let mut sound = dump("Big Pad");
+        sound[6] = 0x01;
+        assert_eq!(parse(&sound), []);
     }
 
     #[test]

@@ -84,6 +84,37 @@ sum of all bytes from 14 on, its low seven bits first and the next seven after t
 is, so a file of several has no numbers but its order. The instrument only takes dumps
 addressed to its own SysEx ID; Gizmo puts that in when it sends one.
 
+Byte 5 is the kind of message. `02` carries one object: its type, its number (two groups of
+seven bits, the lowest first), its length (one word), the data and the sum.
+
+| Type | Object | Bytes |
+|---|---|---:|
+| `00` | System settings | 0x32 |
+| `01` | A sound | 0x1F4 |
+| `07` | A preset without its sounds | 0x19E |
+| `17` | A preset with its four sounds | 0x99E |
+
+The panel sends presets as type `17` with the number `7F 7F`: the edited preset. With a number
+from 0x40 to 0x7F the instrument writes it to that place in flash and does not play it, so
+Gizmo puts `7F 7F` in when it imports one. A request is `01`, type and number; the answer has
+`41` in place of `02`.
+
+**A whole bank** is one message of 102420 bytes, sent by MIDI Dump after the value knob is
+turned past P 64 to `bAn1` or `bAn2`:
+
+| Byte | |
+|---:|---|
+| 5 | `0D` |
+| 6 | Bank, 0 or 1 |
+| 7 | Length of the presets, 0x4000, and then 32 of them, 0x200 apart |
+| 20492 | Length of the sounds, 0x10000, and then 128 of them, 0x200 apart |
+| 102417 | Sum of all bytes from 7 on |
+
+These are the flash areas of the saved presets and sounds as they are. A place nobody has saved
+to is all 0xFF; the instrument plays its factory preset there. A preset has the numbers of its
+sounds at +0x20, +0x28, +0x30 and +0x38, counted through both banks. Gizmo makes a dump of type
+`17` out of each saved preset, the same bytes the instrument sends for it.
+
 ## Oscillator parameters
 
 ### Level and output

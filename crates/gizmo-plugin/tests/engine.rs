@@ -6,11 +6,24 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering::Relaxed;
 use std::time::{Duration, Instant};
 
+use gizmo_core::machine::Machine;
+use gizmo_core::os_image;
 use gizmo_core::settings::{EFFECT, FX_MIX, SETTINGS, TEMPO, VARIATION};
 use gizmo_plugin::banks::{SaveTo, parse};
 use gizmo_plugin::engine::{Control, Engine, MidiEvent, Shared, Status};
 use gizmo_plugin::files::{Settings, Store};
 use gizmo_plugin::patch::{Patch, Rng, Scope, Target};
+
+/// The file with the operating system, if it is there.
+fn os() -> Option<PathBuf> {
+    let private = concat!(env!("CARGO_MANIFEST_DIR"), "/../../private-os/os/fizmo.img");
+    let os = std::env::var_os("SYNTH_FW_PATH").map_or(private.into(), PathBuf::from);
+    if !os.exists() {
+        eprintln!("skipped: no firmware at {}", os.display());
+        return None;
+    }
+    Some(os)
+}
 
 struct Rig {
     shared: Arc<Shared>,
@@ -20,12 +33,7 @@ struct Rig {
 
 impl Rig {
     fn new(name: &str) -> Option<Self> {
-        let private = concat!(env!("CARGO_MANIFEST_DIR"), "/../../private-os/os/fizmo.img");
-        let os = std::env::var_os("SYNTH_FW_PATH").map_or(private.into(), PathBuf::from);
-        if !os.exists() {
-            eprintln!("skipped: no firmware at {}", os.display());
-            return None;
-        }
+        let os = os()?;
         let folder = std::env::temp_dir().join(format!("gizmo-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
         let store = Store::at(folder.clone());
@@ -402,6 +410,51 @@ fn a_bank_of_the_instrument_is_written_as_one_file() {
         .map(|n| n.trim().to_owned())
         .collect();
     assert_eq!(names, own);
+}
+
+/// MIDI Dump with "bAn1" or "bAn2" chosen, against the dump of each preset by itself.
+#[test]
+fn a_bank_sent_by_the_instrument_gives_the_presets_it_sends_one_by_one() {
+    const SAVE: u8 = 0x0B;
+    const DUMP: u8 = 0x0C;
+    const VALUE: usize = 14;
+    let Some(os) = os() else { return };
+    let os = os_image::load(&std::fs::read(os).unwrap()).unwrap();
+    let mut m = Machine::new(os, vec![0; 1 << 21].into());
+    assert!(m.boot());
+    let press = |m: &mut Machine, button, wait| {
+        m.button(button, true);
+        m.skip(4410);
+        m.button(button, false);
+        m.skip(wait);
+    };
+    for (bank, knob, places) in [(0u8, 1000, [0u8, 5]), (1, 1023, [2, 31])] {
+        let mut one_by_one = vec![];
+        for n in places {
+            m.midi(&[0xC0, 32 * bank + n]);
+            m.skip(2 * 44_100);
+            press(&mut m, SAVE, 8820);
+            press(&mut m, SAVE, 2 * 44_100);
+            one_by_one.extend(parse(&m.export().unwrap()));
+        }
+        m.midi_out();
+        press(&mut m, DUMP, 4410);
+        m.knob(VALUE, 900);
+        m.skip(4410);
+        m.knob(VALUE, knob);
+        m.skip(4410);
+        assert_eq!(m.panel.text(), format!("bAn{}", bank + 1));
+        press(&mut m, DUMP, 0);
+        // 102 kB at 3125 bytes a second.
+        let mut sent = vec![];
+        for _ in 0..80 {
+            m.skip(22_050);
+            sent.extend(m.midi_out());
+        }
+        assert_eq!(parse(&sent), one_by_one);
+        assert_eq!(one_by_one.len(), 2);
+        m.skip(3 * 44_100);
+    }
 }
 
 #[test]
