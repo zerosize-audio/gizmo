@@ -1,11 +1,33 @@
+# Commits get to main from a dev branch or a pull request, so they have been
+# through this before.
 name: CI
 on:
   push:
-    branches: [main, "dev/**"]
+    branches: ["dev/**"]
   pull_request:
+# A new push replaces the run of the last one.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
+  # The release workflow builds the commit of a new version.
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      bundle: ${{ steps.version.outputs.bundle }}
+    steps:
+      - uses: actions/checkout@v5
+      - id: version
+        run: |
+          version=$(cargo metadata --locked --no-deps --format-version 1 | jq -r '.packages[] | select(.name == "gizmo-plugin").version')
+          tags=$(git ls-remote --tags origin "refs/tags/v$version")
+          if [ -s "docs/releases/$version.md" ] && [ -z "$tags" ]; then
+            echo "The release of $version builds the plugins"
+          else
+            echo "bundle=yes" >> "$GITHUB_OUTPUT"
+          fi
   test:
     runs-on: ubuntu-latest
     steps:
@@ -21,4 +43,6 @@ jobs:
       # Without the operating system the tests that need it are skipped.
       - run: cargo test --workspace --release
   bundle:
+    needs: check
+    if: needs.check.outputs.bundle
     uses: ./.github/workflows/bundle.yml
