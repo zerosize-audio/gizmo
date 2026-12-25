@@ -131,7 +131,7 @@ int main(int argc, char **argv) {
         NSView *editor = outer.subviews.firstObject;
         check(editor != nil && NSEqualSizes(editor.frame.size, outer.frame.size), @"the editor fills the view");
         drag(outer, editor, 1.25);
-        drag(outer, editor, 0.7);
+        drag(outer, editor, 0.8);
 
         [outer removeFromSuperview];
         outer = nil;
