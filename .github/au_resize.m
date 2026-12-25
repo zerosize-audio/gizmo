@@ -3,6 +3,17 @@
 #import <AudioToolbox/AudioToolbox.h>
 #import <AudioUnit/AUCocoaUIView.h>
 #import <Cocoa/Cocoa.h>
+#import <objc/runtime.h>
+
+// CI's virtual Mac has no graphics card, and the editor asks for one: here
+// the software renderer has to do.
+static id (*pixelFormat)(id, SEL, const uint32_t *);
+static id anyRenderer(id self, SEL name, const uint32_t *wanted) {
+    uint32_t attributes[64] = {0};
+    for (int n = 0; *wanted && n < 63; wanted++)
+        if (*wanted != NSOpenGLPFAAccelerated) attributes[n++] = *wanted;
+    return pixelFormat(self, name, attributes);
+}
 
 static void check(BOOL ok, NSString *what) {
     printf("%s: %s\n", ok ? "ok" : "FAILED", what.UTF8String);
@@ -78,6 +89,8 @@ static void drag(NSView *outer, NSView *editor, double factor) {
 
 int main(int argc, char **argv) {
     @autoreleasepool {
+        Method method = class_getInstanceMethod(NSOpenGLPixelFormat.class, @selector(initWithAttributes:));
+        pixelFormat = (void *)method_setImplementation(method, (IMP)anyRenderer);
         [NSApplication sharedApplication];
         NSApp.activationPolicy = NSApplicationActivationPolicyAccessory;
 

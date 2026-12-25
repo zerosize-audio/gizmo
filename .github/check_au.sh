@@ -12,6 +12,6 @@ for arch in arm64 x86_64; do
   arch "-$arch" auval -strict -v aumu Gzmo Zrsz | tee target/auval.log
   grep -q "AU VALIDATION SUCCEEDED" target/auval.log
 done
-clang -fobjc-arc -Wall -framework AudioToolbox -framework Cocoa -framework CoreAudioKit \
+clang -fobjc-arc -Wall -Wno-deprecated-declarations -framework AudioToolbox -framework Cocoa -framework CoreAudioKit \
   .github/au_resize.m -o target/au_resize
 target/au_resize Gzmo Zrsz
