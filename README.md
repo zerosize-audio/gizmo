@@ -6,6 +6,8 @@ An Ensoniq Fizmo as a VST3 and CLAP plugin, and an Audio Unit on macOS. It emula
 
 It also comes with a wave ROM of its own, because the update doesn't contain the original one. That matters for the sound, see [The wave ROM](#the-wave-rom).
 
+**[Watch the demo video on YouTube](https://www.youtube.com/watch?v=MeA5PRxh-7A)** to hear it.
+
 ## Download
 
 The [releases](https://github.com/zerosize-audio/gizmo/releases) have a zip for macOS (Intel and Apple Silicon), Windows and Linux, each with an `INSTALL.txt`. All have the VST3 and the CLAP; the one for macOS also has an Audio Unit (`Gizmo.component`) for Logic Pro and GarageBand.
