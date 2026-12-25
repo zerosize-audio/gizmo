@@ -64,6 +64,22 @@ pub fn read(bytes: &[u8]) -> Result<(Vec<f32>, u32), &'static str> {
     Ok((audio, rate))
 }
 
+/// A mono file with 16 bits a sample.
+#[must_use]
+pub fn write(audio: &[i16], rate: u32) -> Vec<u8> {
+    let len = 2 * audio.len() as u32;
+    let mut f = Vec::with_capacity(44 + 2 * audio.len());
+    f.extend(b"RIFF");
+    f.extend((36 + len).to_le_bytes());
+    f.extend(b"WAVEfmt \x10\0\0\0\x01\0\x01\0");
+    f.extend(rate.to_le_bytes());
+    f.extend((2 * rate).to_le_bytes());
+    f.extend(b"\x02\0\x10\0data");
+    f.extend(len.to_le_bytes());
+    f.extend(audio.iter().flat_map(|x| x.to_le_bytes()));
+    f
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -100,6 +116,15 @@ mod tests {
         for f in half {
             assert_eq!(read(&f), Ok((vec![0.5], 48_000)));
         }
+    }
+
+    #[test]
+    fn a_written_file_comes_back() {
+        let audio = [0, i16::MIN, 16_384];
+        assert_eq!(
+            read(&write(&audio, 44_100)),
+            Ok((vec![0.0, -1.0, 0.5], 44_100))
+        );
     }
 
     #[test]

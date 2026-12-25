@@ -9,6 +9,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use gizmo_core::os_image::{self, USER_AREA};
+use gizmo_core::rom_set;
 use gizmo_core::tables::Tables;
 use gizmo_core::wave_rom::{self, Recording};
 use gizmo_core::{params::WAVES, wav};
@@ -25,11 +26,26 @@ pub enum RomKind {
     Dump,
     /// Rebuilt from a set of wavetables of the instrument.
     Tables,
+    /// An exported ROM, with the user's changes.
+    Zip,
 }
 
 impl RomKind {
-    pub const ALL: [Self; 4] = [Self::BuiltIn, Self::Custom, Self::Tables, Self::Dump];
-    pub const LABELS: [&'static str; 4] = ["BUILT-IN", "CUSTOM", "WAVETABLES", "OWN DUMP"];
+    pub const ALL: [Self; 5] = [
+        Self::BuiltIn,
+        Self::Custom,
+        Self::Tables,
+        Self::Dump,
+        Self::Zip,
+    ];
+    pub const LABELS: [&'static str; 5] =
+        ["BUILT-IN", "CUSTOM", "WAVETABLES", "OWN DUMP", "OWN ZIP"];
+
+    /// The place in [`Self::ALL`].
+    #[must_use]
+    pub fn index(self) -> usize {
+        Self::ALL.iter().position(|k| *k == self).unwrap_or(0)
+    }
 }
 
 /// Preferences of this computer, not of a project.
@@ -39,6 +55,8 @@ pub struct Settings {
     pub rom: RomKind,
     /// File name in the data folder's `waves`, by panel number.
     pub waves: BTreeMap<usize, String>,
+    /// How many files of the exported ROM the user had changed.
+    pub changed: usize,
     pub backdrop: bool,
 }
 
@@ -47,6 +65,7 @@ impl Default for Settings {
         Self {
             rom: RomKind::BuiltIn,
             waves: BTreeMap::new(),
+            changed: 0,
             backdrop: true,
         }
     }
@@ -165,6 +184,20 @@ impl Store {
         self.write(&self.dir.join("wavetables.zip"), &bytes)
     }
 
+    /// Reads an exported ROM and keeps it with the changes made to its files. Gives the
+    /// number of those.
+    ///
+    /// # Errors
+    ///
+    /// If there is no operating system yet, or a file in the archive cannot be used.
+    pub fn import_zip(&self, from: &Path) -> Result<usize, String> {
+        let flash = os_image::load(&read(&self.os_path())?).map_err(|e| e.to_string())?;
+        let (rom, changed) = rom_set::import(&flash, &read(from)?)?;
+        let bytes: Vec<u8> = rom.iter().flat_map(|w| w.to_be_bytes()).collect();
+        self.write(&self.dir.join("own-zip.bin"), &bytes)?;
+        Ok(changed)
+    }
+
     /// Checks a WAV file and keeps a copy for panel wave `number`.
     ///
     /// # Errors
@@ -242,12 +275,18 @@ impl Store {
                     (built_in()?, "BUILT-IN".into())
                 }
             }
-            RomKind::Dump => {
-                let dump = fs::read(self.dir.join("wave-rom.bin")).ok();
-                if let Some(rom) = dump.and_then(|d| wave_rom::from_dump(&d)) {
-                    (rom, "OWN DUMP".into())
+            RomKind::Dump | RomKind::Zip => {
+                let (file, label, what) = if settings.rom == RomKind::Dump {
+                    ("wave-rom.bin", "OWN DUMP".into(), "ROM dump")
                 } else {
-                    warning = Some("No ROM dump chosen yet; using the built-in ROM".into());
+                    let label = format!("OWN ZIP · {} CHANGED", settings.changed);
+                    ("own-zip.bin", label, "zip")
+                };
+                let dump = fs::read(self.dir.join(file)).ok();
+                if let Some(rom) = dump.and_then(|d| wave_rom::from_dump(&d)) {
+                    (rom, label)
+                } else {
+                    warning = Some(format!("No {what} chosen yet; using the built-in ROM"));
                     (built_in()?, "BUILT-IN".into())
                 }
             }
@@ -300,6 +339,7 @@ mod tests {
         assert!(s.import_os(&junk).is_err());
         assert!(s.import_dump(&junk).is_err());
         assert!(s.import_tables(&junk).is_err());
+        assert!(s.import_zip(&junk).is_err());
         assert!(s.import_wave(1, &junk).is_err());
         assert!(!s.os_path().exists());
         fs::remove_dir_all(s.dir()).unwrap();

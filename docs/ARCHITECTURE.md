@@ -176,7 +176,7 @@ an OS update, returns at once.
 ## Wave ROM (`wave_rom.rs`)
 
 The ROM never appeared in an update, but its directory did: 171 key zones in flash at
-`0x18F78`, with address, loop, frame length and pitch. No dump of the ROM is public. Four
+`0x18F78`, with address, loop, frame length and pitch. No dump of the ROM is public. Five
 things can fill the zones:
 
 | Source | What it is |
@@ -185,6 +185,14 @@ things can fill the zones:
 | Wavetables | A set of tables for the Vital synthesizer that the user downloads (`tables.rs`) |
 | Dump | The ROM of the user's own instrument |
 | WAV files | In place of any single wave |
+| Zip | Any of these, exported and perhaps edited (`rom_set.rs`) |
+
+The zip has the exact ROM as `wave-rom.bin` and one WAV per wave, made from its fullest zone: every
+cycle stretched to 2048 samples through its partials. On loading, each WAV is compared with what
+the ROM in the zip would give. Equal ones change nothing, so an untouched zip is lossless. Others
+are laid out in all zones of their wave, with fewer partials in the zones for high keys and each
+zone at its old level. The zones of VOWELS were recorded separately; when its file changes, the
+higher ones are derived from the lowest, with the formants kept in place.
 
 **With the built-in ROM the factory presets play correctly and come close to a Fizmo's, but
 are not the same.**

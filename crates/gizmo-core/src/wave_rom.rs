@@ -269,7 +269,7 @@ const DULL_END: [usize; 9] = [10, 14, 16, 17, 29, 38, 52, 53, 54];
 /// Zones for higher keys leave out the brightest frames of the first one,
 /// which would alias. If that one has only every other frame, the next is the
 /// complete wave.
-fn place(wave: usize, i: usize, count: usize, counts: &[usize]) -> f32 {
+pub(crate) fn place(wave: usize, i: usize, count: usize, counts: &[usize]) -> f32 {
     let most = counts.iter().copied().max().unwrap_or(count);
     let all = if counts[0] * 3 < most * 2 {
         most
@@ -368,9 +368,22 @@ const HARMONICS: usize = 256;
 /// cycle if it is short, otherwise 64 equal slices. One-shot waves play it as
 /// it is.
 pub struct Recording {
-    audio: Vec<f32>,
+    pub(crate) audio: Vec<f32>,
     /// Sine and cosine part of each harmonic, per cycle.
-    cycles: Vec<Vec<[f32; 2]>>,
+    pub(crate) cycles: Vec<Vec<[f32; 2]>>,
+}
+
+/// Audio at the rate of the ROM's one-shot waves.
+pub(crate) fn resample(audio: &[f32], rate: u32) -> Vec<f32> {
+    let step = rate as f32 / 44_100.0;
+    (0..(audio.len() as f32 / step) as usize)
+        .map(|i| {
+            let at = i as f32 * step;
+            let (n, t) = (at as usize, at.fract());
+            let next = audio.get(n + 1).copied().unwrap_or(0.0);
+            audio[n.min(audio.len() - 1)] * (1.0 - t) + next * t
+        })
+        .collect()
 }
 
 impl Recording {
@@ -398,16 +411,10 @@ impl Recording {
                     .collect()
             })
             .collect();
-        let step = rate as f32 / 44_100.0;
-        let audio = (0..(audio.len() as f32 / step) as usize)
-            .map(|i| {
-                let at = i as f32 * step;
-                let (n, t) = (at as usize, at.fract());
-                let next = audio.get(n + 1).copied().unwrap_or(0.0);
-                audio[n.min(audio.len() - 1)] * (1.0 - t) + next * t
-            })
-            .collect();
-        Self { audio, cycles }
+        Self {
+            audio: resample(audio, rate),
+            cycles,
+        }
     }
 
     /// Fills a periodic region like [`periodic`], from the analysed cycles.
@@ -459,13 +466,18 @@ pub fn synthesize_from(flash: &[u8], tables: &Tables) -> Option<Box<[i16]>> {
     build(flash, &BTreeMap::new(), Some(tables))
 }
 
-fn build(
-    flash: &[u8],
-    recordings: &BTreeMap<usize, Recording>,
-    tables: Option<&Tables>,
-) -> Option<Box<[i16]>> {
-    let waves = directory(flash)?;
-    let mut rom = vec![0i16; ROM_WORDS].into_boxed_slice();
+/// The words of the ROM that belong to one zone.
+pub(crate) struct Region {
+    /// Panel number of the wave, and which of its zones.
+    pub wave: usize,
+    pub key: usize,
+    pub from: usize,
+    pub to: usize,
+}
+
+/// Cuts the ROM up between the zones. One that lies within another only gets the words up to
+/// its end, and the other the rest; of zones with the same end the first gets them all.
+pub(crate) fn regions(waves: &[Vec<Zone>]) -> Vec<Region> {
     // Zones are stored back to back, each followed by one guard word.
     let mut zones: Vec<(usize, usize, Zone)> = waves
         .iter()
@@ -477,12 +489,36 @@ fn build(
     let mut from = zones
         .first()
         .map_or(0, |&(_, _, z)| z.start.min(z.loop_start));
-    let mut jobs = Vec::with_capacity(zones.len());
+    zones
+        .into_iter()
+        .map(|(wave, key, z)| {
+            let region = Region {
+                wave,
+                key,
+                from,
+                to: z.end + 2,
+            };
+            from = region.to;
+            region
+        })
+        .collect()
+}
+
+fn build(
+    flash: &[u8],
+    recordings: &BTreeMap<usize, Recording>,
+    tables: Option<&Tables>,
+) -> Option<Box<[i16]>> {
+    let waves = directory(flash)?;
+    let mut rom = vec![0i16; ROM_WORDS].into_boxed_slice();
+    let regions = regions(&waves);
+    let mut from = regions.first().map_or(0, |r| r.from);
+    let mut jobs = Vec::with_capacity(regions.len());
     let mut rest = &mut rom[from..];
-    for (wave, key, z) in zones {
-        let (region, tail) = rest.split_at_mut(z.end + 2 - from);
-        jobs.push((wave, key, from, region));
-        (rest, from) = (tail, z.end + 2);
+    for r in regions {
+        let (region, tail) = rest.split_at_mut(r.to - from);
+        jobs.push((r.wave, r.key, from, region));
+        (rest, from) = (tail, r.to);
     }
     // Independent regions: share them between a few threads.
     let threads = std::thread::available_parallelism().map_or(1, |n| n.get().min(8));

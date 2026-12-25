@@ -262,7 +262,7 @@ impl Loss {
 
 /// Moves the formants of partials that lie `comb` apart down by `ratio`, as they
 /// are in a voice that much higher.
-fn move_formants(partials: &mut [[f32; 2]], comb: usize, ratio: f32) {
+pub(crate) fn move_formants(partials: &mut [[f32; 2]], comb: usize, ratio: f32) {
     let level = |[s, c]: [f32; 2]| s.hypot(c).max(1e-6).ln();
     let levels: Vec<f32> = partials.iter().step_by(comb).map(|p| level(*p)).collect();
     for (h, p) in partials.iter_mut().step_by(comb).enumerate().skip(1) {

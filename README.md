@@ -33,6 +33,7 @@ The ROM page is where you change that:
 - **CHOOSE TABLES** gets closest without the hardware. It takes a zip of the Fizmo's waves as wavetables for Vital and puts them back where the ROM had them, 54 of the 58. [Nilamox](https://nilamox.com/mancave21/wavetables-and-transwaves-and-geoblend-oh-my/) offers such a set. It isn't part of Gizmo, and its page states no licence. Don't unzip it.
 - **CHOOSE DUMP** loads the ROM of your own instrument, if you have dumped it.
 - **CHOOSE WAV** replaces a single wave. A WAV with cycles of 2048 samples becomes a transwave; anything else is laid out the way the original wave was.
+- **EXPORT ZIP** saves the ROM you are playing now, whichever it is, as a zip with a WAV for every wave and drum. Change any of them in a wavetable or audio editor, zip the folder again and load it with **CHOOSE ZIP**. Waves you didn't touch come back exactly as they were; a changed one is refitted to all the keys. The README.txt inside has the details. A zip made from a dump or from wavetables has their sounds in it, so keep that one to yourself.
 
 Pick what to use at the top of the page and click **LOAD ROM**, which restarts the instrument with it.
 

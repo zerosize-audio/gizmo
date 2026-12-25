@@ -593,6 +593,12 @@ impl Machine {
         self.panel_bytes(&msg);
     }
 
+    /// The operating system, and the wave ROM it plays from.
+    #[must_use]
+    pub fn memory(&self) -> (&[u8], &[i16]) {
+        (&self.board.flash[..], &self.board.otto.rom)
+    }
+
     /// Takes the MIDI the instrument has transmitted.
     pub fn midi_out(&mut self) -> Vec<u8> {
         self.board.duart.take_sent(MIDI)

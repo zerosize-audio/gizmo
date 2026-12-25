@@ -19,6 +19,7 @@ use crossbeam_queue::SegQueue;
 use gizmo_core::machine::{Machine, SAMPLE_RATE};
 use gizmo_core::panel::Led;
 use gizmo_core::params::{self, EDIT_MS, preset};
+use gizmo_core::rom_set;
 use gizmo_core::settings::{BASE_CHANNEL, SETTINGS};
 use rtrb::{Consumer, Producer, RingBuffer};
 use serde::{Deserialize, Serialize};
@@ -98,6 +99,8 @@ pub struct View {
     pub sysex: Option<Arc<Vec<u8>>>,
     /// Where the preset was last saved, for the editor to take.
     pub saved: Option<(Id, usize)>,
+    /// A ROM was just read from a zip with this many changed files, for the editor to start.
+    pub zip: Option<usize>,
 }
 
 pub enum Control {
@@ -114,6 +117,8 @@ pub enum Control {
     Export(PathBuf),
     /// Save the preset with its edits to a bank, under a name.
     SaveTo(SaveTo, String),
+    /// Write the wave ROM that plays now as a zip of WAV files.
+    ExportRom(PathBuf),
     /// Write a bank of the instrument, 0 or 1, as one file.
     ExportBank(u8, PathBuf),
     Panic,
@@ -325,6 +330,16 @@ impl Shared {
             self.away.fetch_or(bit, Relaxed);
         }
         self.turned.fetch_or(bit, Release);
+    }
+
+    /// Reads a zip with a ROM beside the editor; [`View::zip`] says when it is there.
+    pub fn import_rom(self: &Arc<Self>, path: PathBuf) {
+        let shared = Arc::clone(self);
+        self.say("Reading the zip...");
+        thread::spawn(move || match shared.store.import_zip(&path) {
+            Ok(changed) => shared.view().zip = Some(changed),
+            Err(e) => shared.say(e),
+        });
     }
 
     fn say(&self, message: impl Into<String>) {
@@ -860,6 +875,22 @@ impl Worker {
                             Err(e) => format!("Cannot write the file: {e}"),
                         },
                         None => "The instrument sent no dump".into(),
+                    });
+                });
+            }
+            Control::ExportRom(path) => {
+                let (flash, rom) = m.memory();
+                let (flash, rom) = (flash.to_vec(), rom.to_vec());
+                let shared = Arc::clone(&self.shared);
+                shared.say("Writing the wave ROM...");
+                thread::spawn(move || {
+                    let zip = rom_set::export(&flash, &rom);
+                    let written = zip.and_then(|zip| {
+                        fs::write(&path, zip).map_err(|e| format!("Cannot write the file: {e}"))
+                    });
+                    shared.say(match written {
+                        Ok(()) => format!("Saved {}", path.display()),
+                        Err(e) => e,
                     });
                 });
             }

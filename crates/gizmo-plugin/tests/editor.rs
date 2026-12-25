@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 use gizmo_plugin::banks::{Id, parse};
 use gizmo_plugin::editor::{Headless, Page};
 use gizmo_plugin::engine::{Control, Engine, Shared, Status};
-use gizmo_plugin::files::{Settings, Store};
+use gizmo_plugin::files::{RomKind, Settings, Store};
 use gizmo_plugin::params::GizmoParams;
 use gizmo_plugin::patch::{Patch, Target};
 use nih_plug_egui::egui::{Event, Key, Modifiers, PointerButton, Pos2, pos2};
@@ -193,6 +193,49 @@ fn a_dragged_knob_and_the_preset_list_reach_the_firmware() {
     rig.events(vec![]);
     rig.click(pos2(450.0, 220.0), Modifiers::NONE);
     rig.until("preset", |r| r.patch().preset == 17);
+}
+
+#[test]
+fn an_exported_rom_is_loaded_again() {
+    let Some(mut rig) = Rig::new("rom-zip", true) else {
+        return;
+    };
+    let zip = rig.folder.join("rom.zip");
+    rig.ui.show(Page::Rom);
+    rig.shared.send(Control::ExportRom(zip.clone()));
+    let message = |r: &Rig| r.shared.view().message.clone().unwrap_or_default();
+    rig.until("saved", |r| message(r).starts_with("Saved"));
+    let refused = rig.shared.store.os_path();
+    rig.shared.import_rom(refused);
+    rig.until("refused", |r| message(r).starts_with("Not a readable zip"));
+    rig.shared.import_rom(zip);
+    rig.until("read", |r| r.shared.view().zip.is_some());
+    rig.events(vec![]);
+    let label = "OWN ZIP · 0 CHANGED";
+    rig.until("started", |r| r.shared.view().rom == label);
+    let settings = rig.shared.store.settings();
+    assert_eq!(settings.rom, RomKind::Zip);
+    let store = &rig.shared.store;
+    let rom = |s: &Settings| store.images(s).unwrap().unwrap().rom;
+    assert!(rom(&settings) == rom(&Settings::default()));
+}
+
+#[test]
+fn setup_leaves_every_kind_of_rom_alone() {
+    let mut rig = Rig::new("setup-rom", false).unwrap();
+    for rom in RomKind::ALL {
+        let settings = Settings {
+            rom,
+            ..Settings::default()
+        };
+        rig.shared.store.save_settings(&settings).unwrap();
+        let params = Arc::new(GizmoParams::new(Arc::clone(&rig.shared)));
+        rig.ui = Headless::new(params, Arc::clone(&rig.shared));
+        rig.ui.show(Page::Setup);
+        rig.events(vec![]);
+        rig.events(vec![]);
+        assert_eq!(rig.shared.store.settings().rom, rom);
+    }
 }
 
 #[test]

@@ -25,6 +25,8 @@ pub(super) enum Pick {
     Os,
     Dump,
     Tables,
+    Zip,
+    ExportRom,
     Wave(usize),
     Import,
     Export,
@@ -102,6 +104,14 @@ impl Gui {
                     .set_title("Zip archive of Fizmo wavetables for Vital")
                     .add_filter("Wavetables", &["zip"])
                     .pick_file()),
+                Pick::Zip => one(dialog
+                    .set_title("Zip archive of an exported wave ROM")
+                    .add_filter("Wave ROM", &["zip"])
+                    .pick_file()),
+                Pick::ExportRom => one(dialog
+                    .add_filter("Wave ROM", &["zip"])
+                    .set_file_name("Gizmo wave ROM.zip")
+                    .save_file()),
                 Pick::Wave(_) => one(dialog.add_filter("WAV", &["wav"]).pick_file()),
                 Pick::Import => {
                     let dialog = dialog
@@ -150,6 +160,14 @@ impl Gui {
                 self.settings.rom = RomKind::Custom;
                 self.save_settings();
             }),
+            Pick::Zip => {
+                self.shared.import_rom(path);
+                Ok(())
+            }
+            Pick::ExportRom => {
+                self.shared.send(Control::ExportRom(path));
+                Ok(())
+            }
             // These may be several files.
             Pick::Import => Ok(()),
             Pick::ExportBank(id) => self.export_bank(id, path),
@@ -161,6 +179,13 @@ impl Gui {
         if let Err(e) = result {
             self.say(e);
         }
+    }
+
+    /// Starts the instrument with the ROM read from a zip.
+    pub(super) fn use_zip(&mut self, changed: usize) {
+        self.settings.rom = RomKind::Zip;
+        self.settings.changed = changed;
+        self.boot();
     }
 
     /// Starts the instrument again with the files chosen now.
@@ -218,9 +243,8 @@ impl Gui {
         at(ui, area(LEFT, 84.0, 500.0, 60.0), |ui| {
             ui.add(Label::title("Wave ROM").style(Type::TITLE.sized(36.0)));
         });
-        let now = RomKind::ALL.iter().position(|k| *k == self.settings.rom);
-        let mut kind = now.unwrap_or(0);
-        at(ui, area(RIGHT - 700.0, 92.0, 700.0, 36.0), |ui| {
+        let mut kind = self.settings.rom.index();
+        at(ui, area(RIGHT - 800.0, 92.0, 800.0, 36.0), |ui| {
             ui.add(Segment::new(&mut kind, &RomKind::LABELS).caption("USE"));
         });
         let kind = RomKind::ALL[kind.min(RomKind::ALL.len() - 1)];
@@ -265,7 +289,7 @@ impl Gui {
         let slot = self.wave_slot;
         let own = self.settings.waves.get(&slot).cloned();
         let title = format!("{slot:02} · {}", WAVES[slot - 1]);
-        at(ui, area(LEFT, 646.0, 420.0, 150.0), |ui| {
+        at(ui, area(LEFT, 646.0, 360.0, 150.0), |ui| {
             ui.spacing_mut().item_spacing.y = 14.0;
             ui.add(Label::section(&title));
             ui.add(Label::caption(own.as_deref().unwrap_or("BUILT-IN WAVE")));
@@ -287,12 +311,12 @@ impl Gui {
                 self.preview = Some((path, audio.map(|(a, _)| Peaks::from_samples(&a))));
             }
             if let Some((_, Some(peaks))) = &self.preview {
-                at(ui, area(LEFT + 440.0, 646.0, 460.0, 120.0), |ui| {
-                    ui.add(Waveform::new(peaks).size(460.0, 110.0));
+                at(ui, area(LEFT + 380.0, 646.0, 320.0, 120.0), |ui| {
+                    ui.add(Waveform::new(peaks).size(320.0, 110.0));
                 });
             }
         } else {
-            at(ui, area(LEFT + 440.0, 646.0, 460.0, 120.0), |ui| {
+            at(ui, area(LEFT + 380.0, 646.0, 320.0, 150.0), |ui| {
                 zerosize_ui::note(
                     ui,
                     "A WAV with cycles of 2048 samples becomes a transwave; a single cycle or any \
@@ -300,7 +324,20 @@ impl Gui {
                 );
             });
         }
-        at(ui, area(RIGHT - 210.0, 646.0, 210.0, 120.0), |ui| {
+        let ready = self.ready();
+        at(ui, area(RIGHT - 210.0, 646.0, 210.0, 170.0), |ui| {
+            ui.spacing_mut().item_spacing.y = 12.0;
+            if ui.add(Button::new("EXPORT ZIP").width(210.0)).clicked() && ready {
+                self.ask(Pick::ExportRom);
+            }
+            if ui
+                .add(Button::new("LOAD ROM").strong(true).width(210.0))
+                .clicked()
+            {
+                self.boot();
+            }
+        });
+        at(ui, area(RIGHT - 432.0, 646.0, 210.0, 170.0), |ui| {
             ui.spacing_mut().item_spacing.y = 12.0;
             if ui.add(Button::new("CHOOSE TABLES").width(210.0)).clicked() {
                 self.ask(Pick::Tables);
@@ -308,11 +345,8 @@ impl Gui {
             if ui.add(Button::new("CHOOSE DUMP").width(210.0)).clicked() {
                 self.ask(Pick::Dump);
             }
-            if ui
-                .add(Button::new("LOAD ROM").strong(true).width(210.0))
-                .clicked()
-            {
-                self.boot();
+            if ui.add(Button::new("CHOOSE ZIP").width(210.0)).clicked() {
+                self.ask(Pick::Zip);
             }
         });
         let loaded = format!(
@@ -362,7 +396,7 @@ impl Gui {
         });
 
         label(ui, 225.0, "WAVE ROM");
-        let mut kind = self.settings.rom as usize;
+        let mut kind = self.settings.rom.index();
         at(ui, row(230.0), |ui| {
             ui.add(Segment::new(&mut kind, &RomKind::LABELS))
         });

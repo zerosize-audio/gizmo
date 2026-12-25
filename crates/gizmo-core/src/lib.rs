@@ -9,6 +9,7 @@ pub mod otto48;
 pub mod panel;
 pub mod params;
 pub mod periph;
+pub mod rom_set;
 pub mod settings;
 mod shapes;
 pub mod tables;

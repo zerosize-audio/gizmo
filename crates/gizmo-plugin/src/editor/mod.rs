@@ -216,7 +216,11 @@ impl Gui {
         self.rom.clone_from(&view.rom);
         self.message.clone_from(&view.message);
         let (dump, saved) = (view.sysex.clone(), view.saved.take());
+        let zip = view.zip.take();
         drop(view);
+        if let Some(changed) = zip {
+            self.use_zip(changed);
+        }
         self.browser
             .sync(&self.shared.store, self.patch.preset, dump.as_ref(), saved);
         if let Some(sound) = self.patch.sounds.get(self.sound)
