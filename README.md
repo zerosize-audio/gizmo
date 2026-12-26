@@ -30,12 +30,39 @@ The Fizmo plays its sounds from a 4 MB sample ROM that never appeared in an upda
 
 The ROM page is where you change that:
 
-- **CHOOSE TABLES** gets closest without the hardware. It takes a zip of the Fizmo's waves as wavetables for Vital and puts them back where the ROM had them, 54 of the 58. [Nilamox](https://nilamox.com/mancave21/wavetables-and-transwaves-and-geoblend-oh-my/) offers such a set. It isn't part of Gizmo, and its page states no licence. Don't unzip it.
+- **CHOOSE TABLES** takes a zip of the Fizmo's waves as wavetables for Vital and puts them back where the ROM had them, 54 of the 58. [Nilamox](https://nilamox.com/mancave21/wavetables-and-transwaves-and-geoblend-oh-my/) offers such a set. It isn't part of Gizmo, and its page states no licence. Don't unzip it.
+- **CHOOSE ZIP** gets closest without the hardware, with a zip that you [build from recordings](#build-the-closest-rom-yourself).
 - **CHOOSE DUMP** loads the ROM of your own instrument, if you have dumped it.
 - **CHOOSE WAV** replaces a single wave. A WAV with cycles of 2048 samples becomes a transwave; anything else is laid out the way the original wave was.
 - **EXPORT ZIP** saves the ROM you are playing now, whichever it is, as a zip with a WAV for every wave and drum. Change any of them in a wavetable or audio editor, zip the folder again and load it with **CHOOSE ZIP**. Waves you didn't touch come back exactly as they were; a changed one is refitted to all the keys. The README.txt inside has the details. A zip made from a dump or from wavetables has their sounds in it, so keep that one to yourself.
 
 Pick what to use at the top of the page and click **LOAD ROM**, which restarts the instrument with it.
+
+### Build the closest ROM yourself
+
+deepsonic.ch has recordings of all 58 waves, made on a real Fizmo. [`scripts/rom_from_recordings.py`](scripts/rom_from_recordings.py) works out from them which words the ROM must have held. With the result, every wave matches the recordings by 98% or more, 99.9% on average, and the presets above score 98.8%. You need Python 3.9 or newer, [numpy](https://numpy.org/install/) and [ffmpeg](https://ffmpeg.org/download.html), but not the source code of Gizmo.
+
+1. Download the [recordings](https://www.deepsonic.ch/deep/audio_samples/ensoniq_fizmo_-_samples_-_all_waves.zip) (62 MB) and the [script](https://github.com/zerosize-audio/gizmo/raw/main/scripts/rom_from_recordings.py). Leave the recordings zipped.
+2. On Gizmo's ROM page, load the built-in ROM and click **EXPORT ZIP**. Save it as `gizmo-export.zip` next to the other two.
+3. Install numpy, if you don't have it:
+
+   ```bash
+   python3 -m pip install numpy
+   ```
+
+   If that says the environment is externally managed, make one of your own with `python3 -m venv env`, and use `env/bin/python` for `python3` here and below.
+
+4. Run the script in that folder. It takes about six minutes on four cores:
+
+   ```bash
+   python3 rom_from_recordings.py ensoniq_fizmo_-_samples_-_all_waves.zip gizmo-export.zip fizmo-rom.zip
+   ```
+
+5. Load `fizmo-rom.zip` with **CHOOSE ZIP** and click **LOAD ROM**.
+
+The recordings are all of middle C. For the zones of other keys, Gizmo refits what they show, except VOWELS, whose other zones stay generated. Partials above 19 kHz stay those of the built-in ROM. SAWTOOTH, SQUARE WAVE and 1K TEST SINE stay too, as they already match by 99%.
+
+`fizmo-rom.zip` holds sounds of the instrument, so keep it to yourself. The recordings aren't part of Gizmo, and they come without a licence.
 
 ## The editor
 

@@ -325,6 +325,10 @@ What is below:
 | TRANZGRUV 05 | 87.5 % | |
 | FIZDRUMS | 54 % | the kick and both toms are above 99 %; the snare is half noise, and clap and hats are all noise, which has the right loudness in each octave but is not the same noise |
 
+`scripts/rom_from_recordings.py` goes the other way and solves for the words of the ROM from the
+same recordings, on the machine of whoever runs it. Its result isn't part of Gizmo; all
+58 waves are above 98 %, and by character it scores 98.8 %.
+
 Recorded notes of five factory presets took no part in that search. By character the emulator
 with this ROM scores 97.8 % against them, 97.3 % before, where 100 % is as close as two takes of
 one note are to each other.
