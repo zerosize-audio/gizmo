@@ -6,7 +6,10 @@ An Ensoniq Fizmo as a VST3 and CLAP plugin, and an Audio Unit on macOS. It emula
 
 It also comes with a wave ROM of its own, because the update doesn't contain the original one. That matters for the sound, see [The wave ROM](#the-wave-rom).
 
-**[Watch the demo video on YouTube](https://www.youtube.com/watch?v=MeA5PRxh-7A)** to hear it.
+Watch the demo videos on YouTube to hear it. Every sound in them is Gizmo:
+
+- **[Tokyo](https://www.youtube.com/watch?v=_cN8Sx85FIs)**, a slow cinematic piece with a flight over the city
+- **[Patch demo](https://www.youtube.com/watch?v=MeA5PRxh-7A)**, a few patches played while the controls move
 
 ## Download
 
