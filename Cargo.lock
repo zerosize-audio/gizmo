@@ -1125,14 +1125,14 @@ checksum = "2b83c778dfa203a4d6e56e6669997027f9ff599f84068cb77b1384f4f2a6628b"
 
 [[package]]
 name = "gizmo-core"
-version = "0.1.7"
+version = "0.1.8"
 dependencies = [
  "zip",
 ]
 
 [[package]]
 name = "gizmo-plugin"
-version = "0.1.7"
+version = "0.1.8"
 dependencies = [
  "clap-wrapper",
  "crossbeam-queue",
@@ -3459,7 +3459,7 @@ checksum = "b9cc00251562a284751c9973bace760d86c0276c471b4be569fe6b068ee97a56"
 
 [[package]]
 name = "xtask"
-version = "0.1.7"
+version = "0.1.8"
 dependencies = [
  "nih_plug_xtask",
 ]
