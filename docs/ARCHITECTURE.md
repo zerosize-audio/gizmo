@@ -42,11 +42,11 @@ is here. The package renames the patches; these five were matched to factory pre
 | In the package | Factory preset | Velocities | With the wavetables | Built-in wave ROM |
 |---|---|---:|---:|---:|
 | Iceland | 60 CozmicPad | 127 | **94%** | **93%** |
-| Rotorscope | 57 Organs | 100, 127 | **100%** | **99 to 100%** |
-| Falling Gong | 34 AtomicSplashDown | 127 | **96%** | **95%** |
-| Solid Motion | 46 NorthHunting Pad | 20, 88, 127 | **96 to 98%** | **95 to 97%** |
+| Rotorscope | 57 Organs | 100, 127 | **100%** | **100%** |
+| Falling Gong | 34 AtomicSplashDown | 127 | **96%** | **98%** |
+| Solid Motion | 46 NorthHunting Pad | 20, 88, 127 | **96 to 98%** | **96 to 97%** |
 | Future Pipes | 56 Jim's Interupt | 20, 88, 127 | **98 to 100%** | **98 to 100%** |
-| **All** | | | **98.1%** | **97.3%** |
+| **All** | | | **98.1%** | **97.8%** |
 
 100% means that a recorded note differs from the emulator as much as two takes of the same note
 on the emulator differ from each other, and 0% that it is as far away as another preset is. The
@@ -224,7 +224,7 @@ things can fill the zones:
 
 | Source | What it is |
 |---|---|
-| Built-in | Newly generated audio, without Ensoniq's recordings; its settings were fitted to wavetables of the instrument. `shapes.rs` holds a small patch per wave for one additive generator: brightness, loudness and resonance along the frames, irregular partials that jump or blend, rhythm, or one tone swept within each frame |
+| Built-in | Newly generated audio, without Ensoniq's recordings; its settings were fitted to wavetables and recordings of the instrument. `shapes.rs` holds a patch per wave for one additive generator: brightness, loudness and resonance along the frames, irregular partials that jump or blend, rhythm, or one tone swept within each frame. `drums.rs` has the drums |
 | Wavetables | A set of tables for the Vital synthesizer that the user downloads (`tables.rs`) |
 | Dump | The ROM of the user's own instrument |
 | WAV files | In place of any single wave |
@@ -242,12 +242,13 @@ are not the same.**
 
 ### How the built-in waves are described
 
-Nothing in the ROM is a copy of a sample. Every wave has a short description, found by a search
-that compares what it generates with the wavetables below:
+Nothing in the ROM is a copy of a sample. Every wave has a description, found by a search that
+compares what it generates with the wavetables below and with recordings of all 58 waves:
 
 - the slope, the corner and the loudness of the spectrum along the frames,
-- up to 28 resonances that move and get louder or softer; in bells and gongs they are narrow
-  enough to be single modes,
+- resonances that move and get louder or softer, 7 to 57 of them; in bells and gongs they are
+  narrow enough to be single modes,
+- for two waves, one steady tone that goes through those resonances,
 - the last harmonic, where most real waves stop dead,
 - how irregular the partials are, and whether they jump, blend or each change at their own time,
 - rhythm, for the waves with a beat.
@@ -258,12 +259,27 @@ their edges: four numbers.
 Zones for higher keys mostly leave out the brightest frames of the wave, so they hold only its
 duller end. Every zone has the level it has in the instrument.
 
-Real waves are sums of sines with signs rather than free phases, and so are these. The signs of
-the first 32 partials are the real ones: alone they are not heard, but they decide what several
-oscillators add up to. In many waves they alternate, as in a falling saw. The seven
-waves with a loop of variable length are a burst after a silence. REZ LOOPS-2 and REZ POP ATAKS
-are one region of the ROM: a tone that falls to a floor, turns up again at its end and fades
-into the next fall.
+Most descriptions are up to 1,000 numbers; TRANZGRUV 09 and 10 take 2,600 each, for 55,000 and
+105,000 words of ROM.
+
+Real waves are sums of sines with signs rather than free phases, and so are these. The signs
+are the real ones: alone they are not heard, but they decide what several oscillators add up
+to. In many waves they alternate, as in a falling saw. In MIRROR-X and SPARKLERS the frames
+start at different quarters of their length.
+
+The seven waves with a loop of variable length are the exception. Each is a burst after a
+silence, and the burst is a few partials with phases of their own: 9 to 18 of them, and 52 in
+RAT BREATH X.
+
+REZ LOOPS-2 and REZ POP ATAKS are one region of the ROM: a filter that whistles, moved by a
+triangle. The pitch falls four and a half octaves and climbs again. The triangle is the same in
+all 16 frames, with ripples of a few percent at the same places; a frame has its lowest pitch,
+where it is, and a slow drift. It is silent
+where it would pass half the sample rate. The tone goes through up to 800 periods in a frame, so the pitch
+has to be right to a ten-thousandth for its phase to stay with the real one.
+
+The drums are gliding tones and noise. The kick is one tone, with 11 points for its pitch and 11
+for its level.
 
 ### How close the built-in ROM is
 
@@ -284,12 +300,34 @@ the generated wave is nearer to its original than to any other.
 | With the signs of the partials | 0.11 | 54 of 54 | 0.07 | 64 of 64 |
 
 The columns for waves are at a pitch, speed and direction that the search did not use. The
-presets went through the whole emulator, against the wavetables. Least alike are
-TRANZGRUV 05, REZ LOOPS-2 and REZ POP ATAKS.
+presets went through the whole emulator, against the wavetables. These rows are from
+before the comparison below.
 
 The measure has blind spots: REZ LOOPS-2 was recognised while its falling sweeps were broken up
-and did not step down from frame to frame, which only listening showed. Its pitch over time is
-now matched too.
+and did not step down from frame to frame, which only listening showed.
+
+Later the waveform itself was compared, with recordings of each wave at one key while the
+modulation wheel runs through it. The emulator plays the same, and each quarter of a second is
+correlated between 30 Hz and 19.3 kHz:
+
+| | Mean | Waves at 98 % or more |
+|---|---|---|
+| Before | 79 % | 26 of 58 |
+| Now | 98 % | 53 of 58 |
+
+What is below:
+
+| Wave | Correlation | Why |
+|---|---|---|
+| TRANZGRUV 09 | 98.0 % | just short of it |
+| TRANZGRUV 10 | 96.0 % | sampled rhythms: every frame has partials of its own, so nothing |
+| TRANZGRUV 04 | 87.8 % | much shorter than the wave describes them |
+| TRANZGRUV 05 | 87.5 % | |
+| FIZDRUMS | 54 % | the kick and both toms are above 99 %; the snare is half noise, and clap and hats are all noise, which has the right loudness in each octave but is not the same noise |
+
+Recorded notes of five factory presets took no part in that search. By character the emulator
+with this ROM scores 97.8 % against them, 97.3 % before, where 100 % is as close as two takes of
+one note are to each other.
 
 ### What the wavetables are
 

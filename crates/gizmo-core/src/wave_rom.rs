@@ -11,6 +11,7 @@
 use std::collections::BTreeMap;
 use std::f32::consts::TAU;
 
+use crate::drums;
 use crate::otto48::ROM_WORDS;
 use crate::shapes::{Frame, Shape};
 use crate::tables::{self, Tables};
@@ -106,54 +107,6 @@ pub fn directory(flash: &[u8]) -> Option<Vec<Vec<Zone>>> {
         waves.push(zones);
     }
     (waves.len() == WAVES).then_some(waves)
-}
-
-/// Deterministic noise in -1..1.
-struct Noise(u32);
-
-impl Noise {
-    fn next(&mut self) -> f32 {
-        self.0 ^= self.0 << 13;
-        self.0 ^= self.0 >> 17;
-        self.0 ^= self.0 << 5;
-        self.0 as f32 / 2_147_483_648.0 - 1.0
-    }
-}
-
-/// Renders one drum hit; `kind` counts keyzones upwards from the lowest.
-fn drum(kind: usize, i: usize, len: usize, noise: &mut Noise, state: &mut [f32; 3]) -> f32 {
-    let t = i as f32 / 44_100.0;
-    let fade = ((len - i) as f32 / 256.0).min(1.0);
-    let n = noise.next();
-    // One-pole split of the noise into low and high bands.
-    state[0] += 0.35 * (n - state[0]);
-    let high = n - state[0];
-    let tone =
-        |f0: f32, f1: f32, k: f32| (TAU * (f1 * t + (f0 - f1) / k * (1.0 - (-k * t).exp()))).sin();
-    fade * match kind {
-        0 => tone(190.0, 48.0, 38.0) * (-14.0 * t).exp() + 0.4 * high * (-400.0 * t).exp(),
-        1 => tone(260.0, 185.0, 60.0) * (-22.0 * t).exp() * 0.6 + 0.8 * n * (-18.0 * t).exp(),
-        2 => tone(170.0, 90.0, 18.0) * (-11.0 * t).exp(),
-        3 => {
-            let clap = [0.0, 0.011, 0.022, 0.03]
-                .iter()
-                .filter(|&&s| t >= s)
-                .map(|&s| (-(t - s) * if s < 0.03 { 260.0 } else { 45.0 }).exp())
-                .sum::<f32>();
-            state[1] += 0.25 * (high - state[1]);
-            2.0 * state[1] * clap
-        }
-        4 => (tone(1720.0, 1700.0, 90.0) + 0.5 * tone(2480.0, 2470.0, 90.0)) * (-70.0 * t).exp(),
-        5 => high * (-90.0 * t).exp() * 1.2,
-        6 => high * (-14.0 * t).exp(),
-        _ => {
-            let metal = [0.0f32, 1.0, 2.0, 3.0, 4.0]
-                .iter()
-                .map(|&k| (TAU * (3140.0 + 871.0 * k + 97.0 * k * k) * t).sin())
-                .sum::<f32>();
-            (0.7 * high + 0.18 * metal) * (-9.0 * t).exp()
-        }
-    }
 }
 
 /// Writes a zone at this RMS level. `lead` samples come before the first whole
@@ -301,7 +254,9 @@ fn generate(
     } else {
         limits(zones)[key]
     };
-    let highest = below(limit.min(0.46), frames.len);
+    // Where the last harmonic is known, nothing else has to keep it from aliasing.
+    let known = wave != VOICE && Shape::of(wave).is_some_and(Shape::ends);
+    let highest = below(if known { limit } else { limit.min(0.46) }, frames.len);
     let whole = (cycles - cycles.round()).abs() < 0.06;
     let cycles = if whole { cycles.round() } else { cycles };
     let higher = match VOICE_KEYS.get(key) {
@@ -558,11 +513,11 @@ fn fill(
     {
         audio.iter_mut().zip(&own.audio).for_each(|(o, x)| *o = *x);
     } else if z.mode & 7 == 0 {
-        let len = audio.len();
-        let (mut noise, mut state) = (Noise(0x1234_5679 + key as u32), [0.0; 3]);
-        for (i, x) in audio.iter_mut().enumerate() {
-            *x = drum(key, i, len, &mut noise, &mut state);
+        // These come at their own level.
+        for (o, x) in region.iter_mut().zip(drums::hit(key, z.end - z.start)) {
+            *o = (x.clamp(-0.99, 0.99) * 32_767.0) as i16;
         }
+        return;
     } else {
         // Single-cycle and one-loop zones repeat with the length of the loop.
         let frame = z.frame().unwrap_or(z.end - z.loop_start);

@@ -26,7 +26,7 @@ Gizmo checks every block of the file and keeps a copy in its data folder, so new
 
 ## The wave ROM
 
-The Fizmo plays its sounds from a 4 MB sample ROM that never appeared in an update. Gizmo has a newly generated one in its place, without any of Ensoniq's recordings. It is in tune, has all 58 waves and imitates the character of each original: its colour, its motion, its chirps, steps and rhythms. **The factory presets come close to a real Fizmo with it, but aren't the same.** Against notes sampled from a real one in five presets it scores 97.3%, where 100% is as close as two takes of the same note are to each other.
+The Fizmo plays its sounds from a 4 MB sample ROM that never appeared in an update. Gizmo has a newly generated one in its place, without any of Ensoniq's recordings. It is in tune, has all 58 waves and imitates each original: its colour, its motion, its chirps, steps and rhythms. Compared with recordings of all 58, the waveform of 53 matches by 98% or more; three rhythm waves and the noise in the drums are further off. **The factory presets come close to a real Fizmo with it, but aren't the same.** Against notes sampled from a real one in five presets it scores 97.8%, where 100% is as close as two takes of the same note are to each other.
 
 The ROM page is where you change that:
 
@@ -112,7 +112,7 @@ SYNTH_FW_PATH=/path/to/os.zip cargo test --workspace --release
 
 The source is [MIT](LICENSE). `vendor/` keeps its own licenses. The VST3 bindings that nih-plug uses are GPL-3.0 and end up in every format, so the built plugins are under the GPL-3.0 as a whole.
 
-The built-in waves are generated and hold no Ensoniq recordings. They imitate the originals, with settings fitted to wavetables of the Fizmo's sounds. The license covers the code and settings here, and claims and grants no rights in Ensoniq's material.
+The built-in waves are generated and hold no Ensoniq recordings. They imitate the originals, with settings fitted to wavetables and recordings of the Fizmo's sounds. The license covers the code and settings here, and claims and grants no rights in Ensoniq's material.
 
 Plugin framework: [nih-plug](https://github.com/robbert-vdh/nih-plug). Interface: [zerosize-ui](https://github.com/zerosize-audio/ui). Audio Unit: [clap-wrapper](https://github.com/free-audio/clap-wrapper), with Apple's AudioUnitSDK.
 
