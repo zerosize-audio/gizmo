@@ -239,6 +239,25 @@ fn setup_leaves_every_kind_of_rom_alone() {
 }
 
 #[test]
+fn the_converter_is_off_until_it_is_switched_on_in_setup() {
+    let mut rig = Rig::new("setup-dac", false).unwrap();
+    rig.ui.show(Page::Setup);
+    rig.events(vec![]);
+    let state = |r: &Rig| (r.shared.store.settings().dac, r.shared.dac.load(Relaxed));
+    assert_eq!(state(&rig), (false, false));
+    for on in [true, false, true] {
+        rig.click(pos2(300.0, 456.0), Modifiers::NONE);
+        rig.events(vec![]);
+        assert_eq!(state(&rig), (on, on));
+    }
+    // The next instance starts with it.
+    let next = Shared::new(rig.shared.store.clone());
+    let engine = Engine::start(&next, next.store.settings());
+    assert!(next.dac.load(Relaxed));
+    drop(engine);
+}
+
+#[test]
 fn random_can_be_undone() {
     let Some(mut rig) = Rig::new("undo", true) else {
         return;

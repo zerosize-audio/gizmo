@@ -55,6 +55,8 @@ ANALYZER shows the spectrum, levels and waveform of what the plugin puts out.
 
 Behind the pages a dim 3D model of the Fizmo turns to frame the controls each page is about. SETUP → 3D BACKGROUND turns it off, and then the plugin holds no 3D resources at all. The model is written in [Sculta](https://github.com/wrong-nebula/sculta), with the controls placed from photos of a real one.
 
+SETUP → DAC EMULATION adds the converter at the Fizmo's output: a slight ripple in its filter, and its noise and distortion 90 to 100 dB down. It is off at first, and the difference is subtle. The chip is an AKM; [what is known about it](docs/ARCHITECTURE.md#output-converter-dacrs) and what isn't is written down.
+
 ## Audio input
 
 The vocoder presets need audio coming in, and Gizmo has a stereo sidechain input for that. To send the input through the other insert effects as well, set **LINE INPUT** on the PANEL page to on.

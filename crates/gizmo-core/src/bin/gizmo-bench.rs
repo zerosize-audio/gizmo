@@ -2,13 +2,14 @@
 //!
 //! ```text
 //! gizmo-bench <OS file> [--rom <4 MB dump>] [--preset N] [--notes 60,64,67]
-//!             [--seconds S] [--hold S] [--wav out.wav] [--bench]
+//!             [--seconds S] [--hold S] [--wav out.wav] [--bench] [--dac]
 //! ```
 
 use std::error::Error;
 use std::process::ExitCode;
 use std::time::Instant;
 
+use gizmo_core::dac::Dac;
 use gizmo_core::machine::{Machine, SAMPLE_RATE};
 use gizmo_core::{os_image, wave_rom};
 
@@ -23,6 +24,7 @@ struct Options {
     seconds: f32,
     hold: f32,
     wav: Option<String>,
+    dac: bool,
 }
 
 fn options() -> Result<Options, Box<dyn Error>> {
@@ -34,6 +36,7 @@ fn options() -> Result<Options, Box<dyn Error>> {
         seconds: 4.0,
         hold: 2.5,
         wav: None,
+        dac: false,
     };
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
@@ -50,6 +53,8 @@ fn options() -> Result<Options, Box<dyn Error>> {
             "--seconds" => o.seconds = value()?.parse()?,
             "--hold" => o.hold = value()?.parse()?,
             "--wav" => o.wav = Some(value()?),
+            // The output converter as well, at the instrument's own rate.
+            "--dac" => o.dac = true,
             // Full polyphony: as many held notes as the instrument has voices.
             "--bench" => {
                 o.notes = (36..84).collect();
@@ -111,6 +116,7 @@ fn run() -> Result<(), Box<dyn Error>> {
     let release = (o.hold * SAMPLE_RATE as f32) as usize;
     let mut audio = vec![[0.0; 2]; total];
     let mut voices = 0;
+    let mut dac = o.dac.then(|| Dac::new(f64::from(SAMPLE_RATE)));
     let t = Instant::now();
     let mut at = 0;
     while at < total {
@@ -123,6 +129,12 @@ fn run() -> Result<(), Box<dyn Error>> {
             .min(total)
             .min(if at < release { release } else { total });
         m.render(&mut audio[at..end]);
+        if let Some(dac) = &mut dac {
+            for x in &mut audio[at..end] {
+                dac.push(*x);
+                *x = dac.output(0, 0.0);
+            }
+        }
         voices = voices.max(m.voices());
         at = end;
     }

@@ -8,9 +8,10 @@ use std::path::PathBuf;
 use std::sync::atomic::Ordering::Relaxed;
 use std::time::{Duration, Instant};
 
+use gizmo_core::dac::AHEAD;
 use gizmo_plugin::Gizmo;
 use gizmo_plugin::engine::Status;
-use gizmo_plugin::files::Store;
+use gizmo_plugin::files::{Settings, Store};
 use nih_plug::prelude::*;
 
 /// Counts what this thread asks for while `WATCH` is on.
@@ -101,6 +102,15 @@ fn block(gizmo: &mut Gizmo, host: &mut Host, audio: &mut [[f32; BLOCK]; 2]) {
 
 /// The plugin as a host has it after loading, or nothing without firmware.
 fn start(name: &str, process_mode: ProcessMode) -> Option<(Gizmo, Host, PathBuf)> {
+    start_at(name, process_mode, 48_000.0, Settings::default())
+}
+
+fn start_at(
+    name: &str,
+    process_mode: ProcessMode,
+    sample_rate: f32,
+    settings: Settings,
+) -> Option<(Gizmo, Host, PathBuf)> {
     let private = concat!(env!("CARGO_MANIFEST_DIR"), "/../../private-os/os/fizmo.img");
     let os = std::env::var_os("SYNTH_FW_PATH").map_or(private.into(), PathBuf::from);
     if !os.exists() {
@@ -111,10 +121,11 @@ fn start(name: &str, process_mode: ProcessMode) -> Option<(Gizmo, Host, PathBuf)
     let _ = std::fs::remove_dir_all(&folder);
     let store = Store::at(folder.clone());
     store.import_os(&os).unwrap();
+    store.save_settings(&settings).unwrap();
     let mut gizmo = Gizmo::with_store(store);
     let mut host = Host::default();
     let config = BufferConfig {
-        sample_rate: 48_000.0,
+        sample_rate,
         min_buffer_size: None,
         max_buffer_size: BLOCK as u32,
         process_mode,
@@ -199,4 +210,81 @@ fn a_bounce_starts_on_time_and_never_allocates() {
     assert_eq!(COUNT.get(), 0, "memory requests in process()");
     drop(gizmo);
     let _ = std::fs::remove_dir_all(folder);
+}
+
+/// A bounce of one note, with the converter as `dac` says for each block.
+fn bounce(
+    name: &str,
+    rate: f32,
+    timing: u32,
+    first: bool,
+    dac: impl Fn(usize) -> bool,
+) -> Option<(Vec<[f32; 2]>, usize)> {
+    let settings = Settings {
+        dac: first,
+        ..Settings::default()
+    };
+    let (mut gizmo, mut host, folder) = start_at(name, ProcessMode::Offline, rate, settings)?;
+    let shared = gizmo.shared();
+    assert_eq!(shared.dac.load(Relaxed), first);
+    let mut audio = [[0.0; BLOCK]; 2];
+    let mut out = vec![];
+    for n in 0..rate as usize * 5 / 4 / BLOCK {
+        if n > 0 {
+            shared.dac.store(dac(n), Relaxed);
+        }
+        if n == rate as usize / BLOCK {
+            host.events.push_back(NoteEvent::NoteOn {
+                timing,
+                voice_id: None,
+                channel: 0,
+                note: 60,
+                velocity: 0.8,
+            });
+        }
+        block(&mut gizmo, &mut host, &mut audio);
+        out.extend((0..BLOCK).map(|i| [audio[0][i], audio[1][i]]));
+    }
+    assert_eq!(COUNT.get(), 0, "memory requests in process()");
+    drop(gizmo);
+    let _ = std::fs::remove_dir_all(folder);
+    Some((out, host.latency.get() as usize))
+}
+
+/// The converter adds its noise, but no delay beyond the reported one, whether it is
+/// on from the start or switched on while the plugin plays.
+#[test]
+fn the_converter_keeps_the_latency_at_every_rate() {
+    const TIMES: usize = 8;
+    for rate in [44_100.0, 48_000.0, 96_000.0] {
+        // The instrument answers up to a few milliseconds later, and never twice the same.
+        let mut onsets = [0; 3];
+        for i in 0..TIMES {
+            // Notes go in at the start of a chunk of 32 samples, so they are spread over one.
+            let timing = (i as f32 * 4.0 * rate / 44_100.0) as u32;
+            let Some((off, latency)) = bounce("dac-off", rate, timing, false, |_| false) else {
+                return;
+            };
+            let (on, same) = bounce("dac-on", rate, timing, true, |_| true).unwrap();
+            let (live, _) = bounce("dac-live", rate, timing, false, |n| n > 40).unwrap();
+            assert_eq!(latency, same);
+            let from = rate as usize / BLOCK * BLOCK + latency;
+            for (sum, x) in onsets.iter_mut().zip([&off, &on, &live]) {
+                let onset = x[from..].iter().position(|x| x[0].abs() > 0.002);
+                *sum += onset.expect("a note");
+            }
+            let quiet = |x: &[[f32; 2]]| {
+                let x = &x[from / 2..from];
+                let power: f32 = x.iter().map(|x| x[0] * x[0]).sum();
+                10.0 * (2.0 * power / x.len() as f32).log10()
+            };
+            assert!((-99.0..-96.0).contains(&quiet(&on)), "{}", quiet(&on));
+            assert!(quiet(&off) < -100.0);
+        }
+        let [off, on, live] = onsets.map(|sum| sum as f32 / TIMES as f32);
+        println!("{rate}: onsets {off:.0} off, {on:.0} on, {live:.0} switched on");
+        // Less than what the converter holds back; the rest is the instrument's own spread.
+        let limit = AHEAD as f32 * 0.75 * rate / 44_100.0;
+        assert!((off - on).abs() < limit && (off - live).abs() < limit);
+    }
 }

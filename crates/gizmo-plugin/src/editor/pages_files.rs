@@ -448,23 +448,33 @@ impl Gui {
             Rect::from_min_max(pos2(LEFT, 415.0), pos2(RIGHT, 417.0)),
             rule,
         );
-        label(ui, 435.0, "3D BACKGROUND");
-        let mut on = self.settings.backdrop;
+        label(ui, 435.0, "DAC EMULATION");
+        let mut on = self.settings.dac;
         let state = if on { "ON" } else { "OFF" };
         at(ui, row(438.0), |ui| ui.add(Capsule::new(&mut on, state)));
+        if on != self.settings.dac {
+            self.settings.dac = on;
+            self.shared.dac.store(on, Relaxed);
+            self.save_settings();
+        }
+
+        label(ui, 495.0, "3D BACKGROUND");
+        let mut on = self.settings.backdrop;
+        let state = if on { "ON" } else { "OFF" };
+        at(ui, row(498.0), |ui| ui.add(Capsule::new(&mut on, state)));
         if on != self.settings.backdrop {
             self.settings.backdrop = on;
             self.bg.visible = on;
             self.save_settings();
         }
 
-        label(ui, 495.0, "WINDOW SIZE");
+        label(ui, 555.0, "WINDOW SIZE");
         const SCALES: [f32; 5] = [scale::DEFAULT_SCALE, 0.75, 1.0, 1.25, 1.5];
         let now = self.params.window.size().0 as f32 / metrics::CANVAS_W;
         let near = |i: &usize| (SCALES[*i] - now).abs() < 0.01;
         let was = (0..SCALES.len()).find(near).unwrap_or(usize::MAX);
         let mut size = was;
-        at(ui, row(500.0), |ui| {
+        at(ui, row(560.0), |ui| {
             ui.add(Segment::new(
                 &mut size,
                 &["62%", "75%", "100%", "125%", "150%"],
@@ -476,10 +486,10 @@ impl Gui {
 
         at(
             ui,
-            Rect::from_min_max(pos2(LEFT, 565.0), pos2(RIGHT, 567.0)),
+            Rect::from_min_max(pos2(LEFT, 625.0), pos2(RIGHT, 627.0)),
             rule,
         );
-        Self::section(ui, LEFT, 585.0, "INSTRUMENT");
+        Self::section(ui, LEFT, 645.0, "INSTRUMENT");
         let s = &self.shared;
         let number = |v: u32, unit: &str| format!("{v}{unit}");
         let values = [
@@ -495,7 +505,7 @@ impl Gui {
                 number(u32::from(s.base_channel.load(Relaxed)) + 1, ""),
             ),
         ];
-        at(ui, area(LEFT, 620.0, RIGHT - LEFT, 40.0), |ui| {
+        at(ui, area(LEFT, 680.0, RIGHT - LEFT, 40.0), |ui| {
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 48.0;
                 for (name, value) in &values {
@@ -503,7 +513,7 @@ impl Gui {
                 }
             });
         });
-        at(ui, area(LEFT, 690.0, 900.0, 80.0), |ui| {
+        at(ui, area(LEFT, 750.0, 900.0, 80.0), |ui| {
             zerosize_ui::note(
                 ui,
                 "The preset and all edits are saved with the project. The OS, wave ROM, saved \
@@ -511,6 +521,6 @@ impl Gui {
                  names of their owners, who have no part in this plugin.",
             );
         });
-        self.message_line(ui, 800.0);
+        self.message_line(ui, 832.0);
     }
 }

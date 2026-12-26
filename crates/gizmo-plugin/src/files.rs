@@ -58,6 +58,8 @@ pub struct Settings {
     /// How many files of the exported ROM the user had changed.
     pub changed: usize,
     pub backdrop: bool,
+    /// Whether the output goes through the instrument's converter.
+    pub dac: bool,
 }
 
 impl Default for Settings {
@@ -67,6 +69,7 @@ impl Default for Settings {
             waves: BTreeMap::new(),
             changed: 0,
             backdrop: true,
+            dac: false,
         }
     }
 }
@@ -323,10 +326,20 @@ mod tests {
         let mut set = Settings::default();
         set.waves.insert(3, "03_kick.wav".into());
         set.rom = RomKind::Custom;
+        set.dac = true;
         s.save_settings(&set).unwrap();
         assert_eq!(s.settings(), set);
         fs::write(s.dir().join("settings.json"), "{}").unwrap();
         assert_eq!(s.settings(), Settings::default());
+        // As version 0.1.7 wrote it.
+        let old = r#"{ "rom": "Tables", "waves": {}, "changed": 2, "backdrop": false }"#;
+        fs::write(s.dir().join("settings.json"), old).unwrap();
+        let set = s.settings();
+        assert_eq!(
+            (set.rom, set.changed, set.backdrop),
+            (RomKind::Tables, 2, false)
+        );
+        assert!(!set.dac);
         fs::remove_dir_all(s.dir()).unwrap();
     }
 

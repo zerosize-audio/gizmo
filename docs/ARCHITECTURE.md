@@ -26,6 +26,7 @@ wave ROM.
 | **Bus timing, 3 clocks per 16-bit access** | Assumed: the MC68340's normal cycle without wait states. The sector that would settle it is missing, and recorded notes do not tell this speed from slower ones |
 | **OTTO48 resonant filter mode** | Low-pass, band-pass and bypass are named by the OS; two resonant pairs in series agree best with real notes (both below) |
 | **Level of the mix busses** | Measured: the noise floor of recorded notes |
+| **Output converter** | An AKM codec by its marking; its filter was measured in recordings. The rest of its figures come from the datasheet, the order of its distortion is assumed ([below](#output-converter-dacrs)) |
 | **Boot sector** | Missing from the update; replaced by our own code, below |
 
 No service manual, schematic or wave ROM dump was found; a set of wavetables was, see
@@ -165,6 +166,48 @@ the host goes to the OS as it is.
 Straight runs of microcode are compiled to batches of simple operations. The interpreter
 stays as the reference: random programs must leave both in the same state.
 
+## Output converter (`dac.rs`)
+
+SETUP → DAC EMULATION, off by default, puts the instrument's converter behind the ESP2. Without
+it the plugin gives out the ESP2's own samples.
+
+What is known about the part:
+
+- **Seen:** the [photograph of the main board](https://www.deepsonic.ch/deep/htm/ensoniq_fizmo.php)
+  has one converter chip, between the op-amp of the audio input and that of the outputs, so it does
+  both directions. The first line of its marking reads AKM. The part number cannot be read.
+- **Published:** Ensoniq's brochure gives 20 bits, 100 dB of dynamic range, 97 dB of signal to noise
+  and 2 Hz to 20 kHz.
+- **Inferred:** AKM had two 20-bit stereo codecs with 100 dB then, the
+  [AK4520A](https://home.agh.edu.pl/~jamro/xsv/org/audio.pdf) and the
+  [AK4522](https://datasheetq.com/pdf-view/AKD4522-AKM.pdf). It is not settled which one it is, but
+  their datasheets give the same figures for the DAC.
+- **Measured:** both have an unusually coarse interpolation filter, with 0.06 dB of ripple and 43 dB
+  in the stopband. The half-band filter that has exactly these figures needs 47 taps. The Fizmo's
+  test sine, recorded at 29 keys from 55 Hz to 7 kHz, goes up and down by 0.06 dB just as this filter
+  says, to 0.004 dB. Filters of other lengths miss it by 0.025 dB or more. Higher frequencies were
+  not checked.
+
+| | Modelled | Source |
+|---|---|---|
+| Word | 20 bits, the ESP2's last 4 left out | Datasheet; leaving them out is assumed |
+| Up to 20 kHz | Ripple of 0.06 dB | Datasheet, measured |
+| 22.05 kHz | -6 dB | Datasheet |
+| Images from 24.1 kHz | At least 43 dB down | Datasheet |
+| Noise | 100 dB(A) below a full sine | Datasheet |
+| Distortion | Third harmonic at -90.8 dB at full level, which with the noise makes the 90 dB of S/(N+D) | Datasheet; that it is the third is assumed |
+| Low end | -3 dB at 2 Hz, one pole | Brochure; the recordings, recorder included, give 3 Hz |
+
+Left out for lack of figures: the chip's analogue low-pass, which only matters above 20 kHz, its
+noise up there, and the op-amps, whose parts cannot be read. All this is subtle, as the figures say.
+It is not a vintage colour.
+
+A converter's output has no samples, so the filter is evaluated at the moments the host asks for
+and takes the place of the Hermite curve, which would add its own loss of treble. A host at 96 kHz
+gets the images up to 44.1 kHz; for slower ones they are filtered out, not folded back. The filter
+looks 40 samples ahead. The worker stays that much less ahead while it is on, so the latency and the
+timing of notes stay the same. Switching fades for 20 ms between the two, which run in step.
+
 ## Boot sector (`boot.rs`)
 
 The update file begins at `0x4000`. Our stand-in for the 16 KB below it gives the CPU a
@@ -293,7 +336,8 @@ that lost is put back in `tables.rs`, each step checked against the recorded not
   worker, for at most three quarters of a block's time. What is still missing is silent and
   counted as DROPOUTS on the SETUP page. The example `pace` plays the plugin in real time
   and counts them.
-- `process()` reads a stereo ring, resamples with a Hermite curve, and queues MIDI events
+- `process()` reads a stereo ring, resamples with a Hermite curve or through the [output
+  converter](#output-converter-dacrs) (`output.rs`), and queues MIDI events
   with the sample they are due at. A test counts its memory requests: zero.
 - Edits go through NRPN, knobs and buttons ([SYSEX_MAP.md](SYSEX_MAP.md)); the editor shows
   what it then reads back from the instrument's RAM.
@@ -314,6 +358,10 @@ that lost is put back in `tables.rs`, each step checked against the recorded not
 `gizmo-bench --bench` holds all 48 voices with effects. On a 2.3 GHz Xeon,
 24 runs gave 8.5 to 13.9 times real time, median 12.4, and boot took about 65 ms. The
 project's target is 10. An earlier 2.1 GHz Xeon only just missed it, with a median of 9.9.
+
+The output converter takes 0.4% of a 2.1 GHz core at 44.1 and 48 kHz and 0.8% at 96 kHz, on the
+host's audio thread and not on the worker's. `gizmo-bench --bench --dac` runs both in one thread;
+there it lowers the speed by about 4%.
 
 ## 3D background
 

@@ -32,6 +32,16 @@ impl Resampler {
         *self = Self::new(self.step, 1.0);
     }
 
+    /// How far the last pulled result is behind the last sample taken, in samples.
+    #[must_use]
+    pub fn behind(&self) -> f64 {
+        if self.exact() {
+            0.0
+        } else {
+            2.0 - (self.at - self.step)
+        }
+    }
+
     fn exact(&self) -> bool {
         (self.step - 1.0).abs() < 1e-6
     }

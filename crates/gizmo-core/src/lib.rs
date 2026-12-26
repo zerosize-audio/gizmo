@@ -2,6 +2,7 @@
 
 pub mod boot;
 pub mod cpu32;
+pub mod dac;
 pub mod esp2;
 pub mod machine;
 pub mod os_image;

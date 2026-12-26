@@ -6,6 +6,7 @@ pub mod bg3d;
 pub mod editor;
 pub mod engine;
 pub mod files;
+pub mod output;
 pub mod params;
 pub mod patch;
 mod priority;
@@ -22,6 +23,7 @@ use nih_plug::prelude::*;
 
 use crate::engine::{AUDIO_RING, DIALS, Engine, LEAD, MidiEvent, Shared, Status};
 use crate::files::Store;
+use crate::output::Output;
 use crate::params::{GizmoParams, REST};
 use crate::resampler::{NATIVE_RATE, Resampler};
 
@@ -29,11 +31,13 @@ pub struct Gizmo {
     params: Arc<GizmoParams>,
     shared: Arc<Shared>,
     engine: Option<Engine>,
-    out: Resampler,
+    out: Output,
     line_in: Resampler,
     /// Native samples per host sample.
     ratio: f64,
     rate: f64,
+    /// Native samples from a host event until it is heard, which is the latency.
+    lead: usize,
     /// Dial positions last passed on.
     dials: [u8; DIALS],
 }
@@ -52,7 +56,8 @@ impl Gizmo {
             params: Arc::new(GizmoParams::new(Arc::clone(&shared))),
             shared,
             engine: None,
-            out: Resampler::new(NATIVE_RATE, NATIVE_RATE),
+            out: Output::new(NATIVE_RATE),
+            lead: LEAD,
             line_in: Resampler::new(NATIVE_RATE, NATIVE_RATE),
             ratio: 1.0,
             rate: NATIVE_RATE,
@@ -183,7 +188,7 @@ impl Plugin for Gizmo {
         let rate = f64::from(config.sample_rate);
         self.ratio = NATIVE_RATE / rate;
         self.rate = rate;
-        self.out = Resampler::new(NATIVE_RATE, rate);
+        self.out = Output::new(rate);
         self.line_in = Resampler::new(rate, NATIVE_RATE);
         self.shared.analyzer.set_rate(config.sample_rate);
         let offline = config.process_mode == ProcessMode::Offline;
@@ -192,6 +197,7 @@ impl Plugin for Gizmo {
         // Keep one host block ready, and a little more for scheduling.
         let block = (f64::from(config.max_buffer_size) * self.ratio).ceil() as usize;
         let lead = (block + 128).clamp(LEAD, AUDIO_RING / 2);
+        self.lead = lead;
         self.shared.lead.store(lead as u32, Relaxed);
         context.set_latency_samples((lead as f64 / self.ratio).round() as u32);
 
@@ -199,6 +205,7 @@ impl Plugin for Gizmo {
             let settings = self.shared.store.settings();
             self.engine = Some(Engine::start(&self.shared, settings));
         }
+        self.out.reset(self.shared.dac.load(Relaxed));
         self.pass_on_dials();
         if offline {
             self.wait_until_ready();
@@ -207,7 +214,7 @@ impl Plugin for Gizmo {
     }
 
     fn reset(&mut self) {
-        self.out.reset();
+        self.out.reset(self.shared.dac.load(Relaxed));
         self.line_in.reset();
         if let Some(engine) = &mut self.engine {
             engine.flush();
@@ -226,9 +233,12 @@ impl Plugin for Gizmo {
         };
         let shared = &self.shared;
 
-        // An event is due when the audio made now will be heard.
+        let dac = shared.dac.load(Relaxed);
+        // An event is due when the audio made now will be heard. The converter holds
+        // some samples back; the worker stays that much less ahead, so that the
+        // latency is the same.
         let base = shared.base_channel.load(Relaxed);
-        let now = shared.consumed.load(Relaxed) + u64::from(shared.lead.load(Relaxed));
+        let now = shared.consumed.load(Relaxed) + (self.lead - self.out.held()) as u64;
         while let Some(event) = context.next_event() {
             let at = now + (f64::from(event.timing()) * self.ratio) as u64;
             if let Some((mut data, len)) = to_midi(event) {
@@ -252,10 +262,12 @@ impl Plugin for Gizmo {
         engine.begin(Duration::from_secs_f64(buffer.samples() as f64 / self.rate));
         for frame in buffer.iter_samples() {
             let gain = self.params.gain.smoothed.next();
-            let x = self.out.pull(|| engine.pull()).map(|x| x * gain);
+            let x = self.out.pull(dac, || engine.pull()).map(|x| x * gain);
             shared.analyzer.push(x);
             frame.into_iter().zip(x).for_each(|(o, x)| *o = x);
         }
+        let lead = self.lead - self.out.held();
+        shared.lead.store(lead as u32, Relaxed);
         shared.wake();
         ProcessStatus::KeepAlive
     }

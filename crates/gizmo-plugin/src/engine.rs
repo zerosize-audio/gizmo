@@ -193,6 +193,8 @@ pub struct Shared {
     pub silent: AtomicBool,
     stop: AtomicBool,
     pub offline: AtomicBool,
+    /// Whether the output goes through the instrument's converter.
+    pub dac: AtomicBool,
     /// Asks the worker to release every note.
     pub flush: AtomicBool,
     /// Samples the audio thread has taken.
@@ -225,6 +227,7 @@ impl Shared {
             silent: AtomicBool::new(true),
             stop: AtomicBool::new(false),
             offline: AtomicBool::new(false),
+            dac: AtomicBool::new(false),
             flush: AtomicBool::new(false),
             consumed: AtomicU64::new(0),
             lead: AtomicU32::new(LEAD as u32),
@@ -371,6 +374,7 @@ impl Engine {
         let (input, line_in) = RingBuffer::new(AUDIO_RING);
         shared.stop.store(false, Release);
         shared.set_status(Status::Booting);
+        shared.dac.store(settings.dac, Relaxed);
         shared.send(Control::Boot(settings));
         let own = Arc::clone(shared);
         let thread = thread::Builder::new()
